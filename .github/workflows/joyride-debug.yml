@@ -28,7 +28,7 @@ jobs:
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep -E 'platforms;android-37|build-tools;37' || true
       - name: Test and assemble debug APK
-        run: bash gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: bash gradlew --no-daemon testDebugUnitTest assembleDebug compileDebugAndroidTestKotlin
       - uses: actions/upload-artifact@v4
         with:
           name: joyride-debug

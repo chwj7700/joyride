@@ -71,13 +71,7 @@ class SkydiveForeground : android.app.Service() {
         ax.dismissEndAlert()
         val manager = getSystemService(NotificationManager::class.java)!!
         manager.createNotificationChannel(NotificationChannel("session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
-        val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle(getString(R.string.session_active)).setContentText(getString(R.string.follow_hint))
-            .setContentIntent(followUpAction)
-            .addAction(Notification.Action.Builder(null, getString(R.string.follow_up), followUpAction).build())
-            .addAction(Notification.Action.Builder(null, getString(R.string.stop_session), stop).build())
-            .setOngoing(true).build()
+        val note = sessionNotification(R.string.connecting)
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
         microphone = if (task.isEmpty()) SessionMicrophone(
@@ -101,10 +95,42 @@ class SkydiveForeground : android.app.Service() {
         return START_NOT_STICKY
     }
 
+    private fun sessionNotification(status: Int): Notification {
+        val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
+        val note = Notification.Builder(this, "session")
+            .setSmallIcon(R.drawable.notification_cursor)
+            .setContentTitle(getString(R.string.session_active))
+            .setContentText(getString(status))
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (readyForInput && !sending) note.addAction(SessionReply.action(this, sessionId))
+        return note.addAction(Notification.Action.Builder(null, getString(R.string.stop_session), stop).build())
+            .build()
+    }
+
+    private fun updateNotification(status: Int) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.areNotificationsEnabled() &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Reposting the same ID clears the system inline-reply spinner.
+            manager.notify(1, sessionNotification(status))
+        }
+    }
+
+    internal fun replyFromNotification(text: String) {
+        if (active !== this) return
+        when {
+            text.isEmpty() -> updateNotification(R.string.command_empty)
+            text.length > 8192 -> updateNotification(R.string.command_long)
+            !submit(text) -> updateNotification(R.string.follow_wait)
+        }
+    }
+
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
         readyForInput = true
+        updateNotification(R.string.follow_hint)
         controls?.connected(voice)
         if (voice) microphone?.connect() else MainActivity.update(getString(R.string.working))
         observe()
@@ -115,6 +141,7 @@ class SkydiveForeground : android.app.Service() {
         val connection = peer ?: return false
         if (active !== this || !readyForInput || sending || text.isBlank() || text.length > 8192) return false
         sending = true
+        updateNotification(R.string.follow_sending)
         connection.append(text)
         return true
     }
@@ -122,6 +149,7 @@ class SkydiveForeground : android.app.Service() {
     internal fun inputAccepted() {
         if (active !== this || !sending) return
         sending = false
+        updateNotification(R.string.follow_hint)
         Toast.makeText(this, R.string.follow_accepted, Toast.LENGTH_SHORT).show()
     }
 

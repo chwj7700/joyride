@@ -21,7 +21,9 @@ https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 
 To open the text prompt from both the widget and Quick Settings, turn on **••• → Use text for widget and tile**. Leave it off for one-tap voice sessions. The shortcuts return you to the previous app after you approve sharing.
 
-During a voice or text session, tap the Joyride notification, the home screen widget, or **Add a request** in Joyride. Type your follow-up and tap **Send** to return to the previous app without restarting sharing. Allow notifications to use the notification shortcut. The notification also has a separate stop action.
+During a voice or text session, expand the Joyride notification and tap **Add a request**. Type directly in the notification and tap the send arrow. Close the notification shade to return to your work. Joyride stays in the background. Allow notifications to use this shortcut. The separate stop action ends sharing.
+
+You can also tap the home screen widget or **Add a request** in Joyride to send a follow-up in the same session.
 
 On Samsung Galaxy, go to **Accessibility → Installed apps → Joyride Controls** and turn on the top switch.
 
