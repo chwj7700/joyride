@@ -9,6 +9,8 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,6 +23,46 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class OverlayTest {
+    @Test fun tappingMessageOpensReplyAndOnlyAcceptedInputClosesIt() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val banner = SkydiveAnnouncement(activity, 10000)
+                activity.addContentView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                var submitted = ""
+                var closed = false
+                var ready = false
+                lateinit var panel: ReplyPanel
+                banner.enableReply { message ->
+                    banner.dismiss()
+                    panel = ReplyPanel(activity, message, { if (ready) submitted = it; ready }, { closed = true })
+                    activity.addContentView(panel, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+                assertTrue(banner.show("일정을 확인했어요"))
+                assertTrue(banner.performClick())
+                assertEquals("일정을 확인했어요", (panel.getChildAt(0) as TextView).text.toString())
+                val field = panel.getChildAt(1) as EditText
+                val actions = panel.getChildAt(2) as LinearLayout
+                val send = actions.getChildAt(1)
+                field.setText("   ")
+                send.performClick()
+                assertFalse(closed)
+                field.setText("  내일도 확인해 줘  ")
+                send.performClick()
+                assertFalse(closed)
+                assertEquals("", submitted)
+                ready = true
+                send.performClick()
+                assertTrue(closed)
+                assertEquals("내일도 확인해 줘", submitted)
+                closed = false
+                field.setText("취소")
+                actions.getChildAt(0).performClick()
+                assertTrue(closed)
+                assertEquals("내일도 확인해 줘", submitted)
+            }
+        }
+    }
+
     @Test fun connectionBubblePrecedesTheFirstTargetAndChangesInPlace() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val shown = CountDownLatch(1)

@@ -23,7 +23,7 @@ To open the text prompt from both the widget and Quick Settings, turn on **•�
 
 During a voice or text session, expand the Joyride notification and tap **Add a request**. Type directly in the notification and tap the send arrow. Close the notification shade to return to your work. Joyride stays in the background. Allow notifications to use this shortcut. The separate stop action ends sharing.
 
-You can also tap the home screen widget or **Add a request** in Joyride to send a follow-up in the same session.
+Tap a response bubble within 10 seconds to reply over the current app. The response stays above the text field until you send or cancel. Joyride pauses automated input while the editor is open. The home screen widget and **Add a request** in Joyride also send follow-ups in the same session.
 
 On Samsung Galaxy, go to **Accessibility → Installed apps → Joyride Controls** and turn on the top switch.
 

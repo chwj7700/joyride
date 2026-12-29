@@ -84,6 +84,16 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         bubble.fit(words.lineCount, height)
     }
 
+    fun enableReply(reply: (String) -> Unit) {
+        minimumHeight = dp(48)
+        words.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.reply, 0)
+        words.compoundDrawablePadding = dp(10)
+        filterTouchesWhenObscured = true
+        setOnClickListener {
+            if (visibility == VISIBLE && words.text.isNotBlank()) reply(words.text.toString())
+        }
+    }
+
     fun show(value: String, persistent: Boolean = false): Boolean {
         if (!isAttachedToWindow || value.isBlank() || value.length > 8192) return false
         dots?.cancel()
@@ -91,6 +101,7 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         if (besideCursor && persistent && value.endsWith("...") && ValueAnimator.areAnimatorsEnabled()) {
             showConnecting(value)
         } else words.text = value.trim()
+        if (isClickable) contentDescription = "${words.text}. ${context.getString(R.string.follow_up)}"
         removeCallbacks(expiry)
         if (visibility != VISIBLE) {
             visibility = VISIBLE
@@ -121,6 +132,7 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         fading = false
         alpha = 1f
         words.text = null
+        contentDescription = null
     }
 
     override fun onDetachedFromWindow() {
