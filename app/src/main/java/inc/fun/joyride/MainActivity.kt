@@ -568,6 +568,7 @@ class MainActivity : ComponentActivity() {
             }, resume = { revision, task ->
                 if (available()) startSession(task, quick = true, remember = true, persist = true, resume = revision)
             })
+            dialog?.setOnDismissListener { if (dialog === it) dialog = null }
         }
     }
 

@@ -16,7 +16,8 @@ internal data class TaskCheckpoint(
     val accepted: Int = 0,
     val succeeded: Int = 0,
     val skipped: Int = 0,
-    val failed: Int = 0
+    val failed: Int = 0,
+    val activeTurn: Int = requests.lastOrNull()?.turn ?: 0
 ) {
     data class Request(val turn: Int, val text: String)
     data class Step(val turn: Int, val action: String, val status: String,
@@ -47,7 +48,7 @@ internal data class TaskCheckpoint(
         }
         // Keep meaningful milestones even after many taps, waits or key events.
         val all = steps + step
-        val keep = (maxOf(0, all.size - 8) until all.size).toMutableSet()
+        val keep = all.indices.filter { all[it].report.isEmpty() }.takeLast(8).toMutableSet()
         all.indices.filter { all[it].report.isNotEmpty() }.takeLast(3).forEach { keep.add(it) }
         for (status in listOf("failed", "skipped", "unknown"))
             all.indexOfLast { it.status == status }.takeIf { it >= 0 }?.let { keep.add(it) }
@@ -56,7 +57,7 @@ internal data class TaskCheckpoint(
 
     fun encode(owner: String): String = JSONObject()
         .put("version", 1).put("owner", owner).put("revision", revision).put("updated", updated)
-        .put("note", note).put("accepted", accepted).put("succeeded", succeeded)
+        .put("note", note).put("accepted", accepted).put("activeTurn", activeTurn).put("succeeded", succeeded)
         .put("skipped", skipped).put("failed", failed)
         .put("requests", JSONArray().apply {
             requests.forEach { put(JSONObject().put("turn", it.turn).put("text", it.text)) }
@@ -87,7 +88,7 @@ internal data class TaskCheckpoint(
             val steps = doc.getJSONArray("steps")
             require(!doc.has("pending") || doc.optJSONObject("pending") != null)
             require(requests.length() <= 4 && steps.length() <= 14)
-            TaskCheckpoint(UUID.fromString(doc.getString("revision")).toString(), doc.getLong("updated"),
+            val saved = TaskCheckpoint(UUID.fromString(doc.getString("revision")).toString(), doc.getLong("updated"),
                 doc.getString("note"), List(requests.length()) { i ->
                     val o = requests.getJSONObject(i)
                     Request(turn(o), o.getString("text").also { require(it.length in 1..320) })
@@ -97,6 +98,9 @@ internal data class TaskCheckpoint(
                 require(it.updated > 0 && it.note.length <= SessionMemory.NOTE_LIMIT && it.hasContent)
                 require(minOf(it.accepted, it.succeeded, it.skipped, it.failed) >= 0)
             }
+            val current = doc.optInt("activeTurn", saved.activeTurn)
+            require(current == 0 && saved.requests.isEmpty() || saved.requests.any { it.turn == current })
+            saved.copy(activeTurn = current)
         }.getOrNull()
     }
 }

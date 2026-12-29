@@ -41,7 +41,11 @@ internal fun LinearLayout.progress(task: TaskCheckpoint) {
     fun string(id: Int) = context.getString(id)
     if (task.requests.isNotEmpty()) {
         label(string(R.string.memory_excerpts), true)
-        task.requests.forEach { label("#${it.turn}  ${it.text}") }
+        task.requests.forEach {
+            val current = task.activeTurn == it.turn
+            val marker = if (current) string(R.string.checkpoint_current) + " " else ""
+            label("$marker#${it.turn}  ${it.text}", current)
+        }
     }
     if (task.steps.isEmpty() && task.pending == null) return
     label(string(R.string.checkpoint_progress), true)

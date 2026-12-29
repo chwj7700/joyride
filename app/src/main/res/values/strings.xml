@@ -33,6 +33,7 @@
     <string name="checkpoint_progress">Recent actions and results</string>
     <string name="checkpoint_warning">Success means a device command was accepted. Reports can be incomplete. Verify the actual outcome before repeating any action.</string>
     <string name="checkpoint_reply">Agent report</string>
+    <string name="checkpoint_current">Latest request</string>
     <string name="checkpoint_unknown">Outcome unknown · check before retrying</string>
     <string name="checkpoint_ok">Succeeded</string>
     <string name="checkpoint_skipped">Skipped</string>

@@ -321,6 +321,15 @@ class SetupTest {
             scenario.onActivity {
                 val input = commandInput()
                 val compact = input.rootView.findViewById<Button>(android.R.id.button3)
+                fun option(name: Int) = input.rootView.descendants().filterIsInstance<android.widget.CheckBox>()
+                    .single { box -> box.text.toString() == context.getString(name) }
+                val save = option(R.string.checkpoint_save)
+                val remember = option(R.string.remember_requests)
+                assertFalse(save.isChecked)
+                save.performClick()
+                assertTrue(remember.isChecked && save.isChecked)
+                remember.performClick()
+                assertFalse(save.isChecked || remember.isChecked)
                 input.setText(draft)
                 compact.performClick()
                 assertTrue(input.text.length in 1..6144)

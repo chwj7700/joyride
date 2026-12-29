@@ -73,6 +73,35 @@ class TaskCheckpointTest {
         assertEquals(1, saved.skipped)
     }
 
+    @Test fun reportsCannotDisplaceWorkOrChangeTheLatestDirection() {
+        val m = SessionMemory()
+        m.configure(true, persist = true)
+        m.recordInput("일정 조회")
+        m.recordInput("장소도 확인")
+        m.recordInput("일정 조회")
+        repeat(30) {
+            m.recordInput("일정 조회")
+            m.recordPending("scroll")
+            m.recordTarget("com.example.calendar")
+            m.recordResult("succeeded", "scroll")
+        }
+        repeat(50) { m.recordReply("진행 상황 $it") }
+        val saved = roundTrip(m.snapshot().checkpoint)
+        assertEquals(1, saved.activeTurn)
+        assertEquals(2, saved.requests.size)
+        assertEquals(30, saved.steps.first().count)
+        assertEquals(listOf("진행 상황 47", "진행 상황 48", "진행 상황 49"),
+            saved.steps.filter { it.report.isNotEmpty() }.map { it.report })
+        val next = SessionMemory()
+        assertTrue(next.restore(saved, automaticPrompt = true))
+        val prompt = next.prepare("이어서")
+        assertTrue(prompt.contains("Most recent direction: #1."))
+        assertTrue(prompt.contains("com.example.calendar scroll succeeded ×30"))
+        next.recordInput("이어서")
+        next.recordPending("tap")
+        assertEquals(1, next.snapshot().checkpoint.pending?.turn)
+    }
+
     @Test fun malformedOrForeignCheckpointsCannotResume() {
         val m = SessionMemory()
         m.configure(true, persist = true)
@@ -92,6 +121,7 @@ class TaskCheckpointTest {
         reject { put("revision", "invalid") }
         reject { put("note", "x".repeat(513)) }
         reject { put("failed", -1) }
+        reject { put("activeTurn", 99) }
         reject { put("pending", "broken") }
         reject { getJSONArray("requests").getJSONObject(0).put("turn", 2) }
         reject { getJSONArray("steps").getJSONObject(0).put("unverified_report", "x".repeat(385)) }

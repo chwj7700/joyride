@@ -47,7 +47,8 @@ internal class SessionMemory(
             task = task.copy(revision = "", updated = 0, steps = emptyList(), pending = null)
             resuming = false
         }
-        task = task.copy(note = pinned.trim(), requests = if (enabled) task.requests else emptyList())
+        task = task.copy(note = pinned.trim(), requests = if (enabled) task.requests else emptyList(),
+            activeTurn = if (enabled) task.activeTurn else 0)
         if (saving && !task.hasContent && task.revision.isNotEmpty()) {
             erase()
             task = task.copy(revision = "", updated = 0)
@@ -86,9 +87,18 @@ internal class SessionMemory(
         task = task.copy(accepted = task.accepted + 1)
         if (!enabled) return
         val excerpt = compactText(original, 320)
-        if (!skip && excerpt.isNotEmpty() && excerpt != task.requests.firstOrNull()?.text) {
-            val earlier = task.requests.filterNot { it.text == excerpt }
-            task = task.copy(requests = earlier.take(1) + earlier.drop(1).takeLast(2) + Request(task.accepted, excerpt))
+        if (!skip && excerpt.isNotEmpty()) {
+            // Repeated work and a default resume belong to the same instruction.
+            // Re-selecting the original goal after a correction must not leave
+            // the correction marked as the latest direction.
+            val match = task.requests.firstOrNull { it.text == excerpt }
+            if (match != null && (match.turn == task.activeTurn || match == task.requests.first())) {
+                task = task.copy(activeTurn = match.turn)
+            } else {
+                val earlier = task.requests.filterNot { it.text == excerpt }
+                task = task.copy(requests = earlier.take(1) + earlier.drop(1).takeLast(2) +
+                    Request(task.accepted, excerpt), activeTurn = task.accepted)
+            }
         }
         save()
     }
@@ -96,7 +106,7 @@ internal class SessionMemory(
     @Synchronized fun recordPending(action: String) {
         if (closed || !saving || action !in TaskCheckpoint.actions) return
         task.pending?.let { task = task.append(it) }
-        task = task.copy(pending = Step(task.accepted, action, "unknown"))
+        task = task.copy(pending = Step(task.activeTurn, action, "unknown"))
         save()
     }
 
@@ -111,8 +121,8 @@ internal class SessionMemory(
         if (closed || !saving || text.isBlank()) return
         val report = compactText(text, 384)
         val last = task.steps.lastOrNull { it.report.isNotEmpty() }
-        if (last?.report == report && last.turn == task.accepted) return
-        task = task.append(Step(task.accepted, "reply", "reported", report = report))
+        if (last?.report == report && last.turn == task.activeTurn) return
+        task = task.append(Step(task.activeTurn, "reply", "reported", report = report))
         save()
     }
 
@@ -130,7 +140,7 @@ internal class SessionMemory(
         if (pending != null) task = task.copy(pending = null)
         // Do not let cursor previews, waits or acknowledgements crowd out actual work.
         if (pending != null || status != "succeeded" || kind !in setOf("move", "wait", "reply", "ink", "hold", "release")) {
-            task = task.append(pending?.copy(status = status) ?: Step(task.accepted, kind, status))
+            task = task.append(pending?.copy(status = status) ?: Step(task.activeTurn, kind, status))
         }
         save()
     }
@@ -164,6 +174,7 @@ internal class SessionMemory(
         }
         if (saving) {
             val events = task.steps + listOfNotNull(task.pending)
+            if (task.activeTurn > 0) add(9, "Most recent direction: #${task.activeTurn}.")
             add(10, "Device dispatch totals: ${task.succeeded} succeeded, ${task.skipped} skipped, ${task.failed} failed.")
             val priority = listOf(events.indexOfLast { it.status == "unknown" },
                 events.indexOfLast { it.report.isNotEmpty() }, events.lastIndex,

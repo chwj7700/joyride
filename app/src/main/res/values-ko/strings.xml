@@ -15,6 +15,7 @@
     <string name="checkpoint_progress">최근 조작 및 결과</string>
     <string name="checkpoint_warning">성공은 기기가 조작을 접수했다는 뜻입니다. 응답은 일부만 남을 수 있습니다. 같은 작업을 반복하기 전에 실제 결과를 확인하세요.</string>
     <string name="checkpoint_reply">에이전트 응답</string>
+    <string name="checkpoint_current">마지막 요청</string>
     <string name="checkpoint_unknown">결과 미확인 · 재시도 전 확인 필요</string>
     <string name="checkpoint_ok">성공</string>
     <string name="checkpoint_skipped">건너뜀</string>
