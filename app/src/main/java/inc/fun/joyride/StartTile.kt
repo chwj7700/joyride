@@ -23,7 +23,11 @@ class StartTile : TileService() {
     private fun showSession(active: Boolean) {
         val tile = qsTile ?: return
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = getString(if (active) R.string.tile_active else R.string.tile_inactive)
+        tile.subtitle = getString(when {
+            active -> R.string.tile_active
+            StartWidget.usesText(this) -> R.string.type_command
+            else -> R.string.tile_inactive
+        })
         tile.updateTile()
     }
 

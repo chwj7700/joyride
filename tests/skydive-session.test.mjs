@@ -35,6 +35,19 @@ test('fresh offer has a pre-negotiated channel and carries no instruction, accou
   }
 });
 
+test('typed Korean commands retain line breaks and respect the Android input limit', async () => {
+  const instruction = '내일 일정을 확인해 줘\n'.padEnd(8192, '가');
+  assert.throws(() => typedSession({instruction:instruction + '다'}), /instruction/);
+  const sent = [];
+  const client = typedSession({instruction, send:event => sent.push(event)});
+  client.answer({session,transport});
+  await client.receive(JSON.stringify(created));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, 'input.text.append');
+  assert.equal(sent[0].text, instruction);
+  client.stop();
+});
+
 test('live mic starts only on the matching session, without a synthetic text turn', async () => {
   const sent = [];
   const client = typedSession({voice:true, send:e => sent.push(e), ready:() => sent.push('ready')});

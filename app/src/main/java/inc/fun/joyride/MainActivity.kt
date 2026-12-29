@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var widgetStart = false
     private var offerWidget = false
     private var pendingStart = false
+    private var pendingTask = ""
+    private var editor: EditText? = null
     // A tile or widget start returns to the app underneath instead of the home screen.
     private var quickStart = false
     private var popup: PopupMenu? = null
@@ -91,6 +93,7 @@ class MainActivity : ComponentActivity() {
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
         accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
+        pendingTask = state?.getString("pendingTask").orEmpty()
         quickStart = state?.getBoolean("quickStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
             !setup.getBoolean("finished", false) -> Page.ACCESS
             else -> Page.HOME
         })
+        state?.getString("draft")?.let { composeCommand(quickStart, it) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -115,6 +119,8 @@ class MainActivity : ComponentActivity() {
         out.putBoolean("accessDenied", accessDenied)
         out.putBoolean("widgetStart", widgetStart)
         out.putBoolean("pendingStart", pendingStart)
+        if (pendingStart) out.putString("pendingTask", pendingTask)
+        editor?.takeIf { it.length() <= MAX_COMMAND_LENGTH }?.let { out.putString("draft", it.text.toString()) }
         out.putBoolean("quickStart", quickStart)
         out.putLong("controlsDeadline", controlsWait.deadline)
     }
@@ -136,8 +142,8 @@ class MainActivity : ComponentActivity() {
             Page.SIGN_IN -> SetupView(this, false, ::goBack, ::signIn) {}
             Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
             Page.HOME -> HomeView(this, {
-                if (live) SkydiveForeground.active?.end() else startVoice()
-            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+                if (live) SkydiveForeground.active?.end() else startSession()
+            }, { composeCommand() }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
         }
         pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
         if (intro != null) {
@@ -179,6 +185,7 @@ class MainActivity : ComponentActivity() {
             accessDenied = true
             widgetStart = false
             pendingStart = false
+            pendingTask = ""
             controlsWait.deadline = 0L
             awaitingLogin = false
             signInError = null
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
         }
         if ((page == Page.ACCESS || page == Page.HOME) && !login.signedIn && !live) {
             pendingStart = false
+            pendingTask = ""
             controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
         }
@@ -226,9 +234,10 @@ class MainActivity : ComponentActivity() {
                     when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
                         ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
                         ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout, controlsWait.deadline)
-                        ControlsWait.Result.READY -> requestVoicePermissions()
+                        ControlsWait.Result.READY -> if (pendingTask.isEmpty()) requestVoicePermissions() else share()
                         ControlsWait.Result.TIMEOUT -> {
                             pendingStart = false
+                            pendingTask = ""
                             message = getString(R.string.controls_timeout)
                         }
                         ControlsWait.Result.IDLE -> Unit
@@ -238,7 +247,8 @@ class MainActivity : ComponentActivity() {
                     offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
                 }
                 val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
-                view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null)
+                view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null,
+                    hasMicrophone = SkydiveForeground.active?.muted != null)
             }
         }
     }
@@ -361,6 +371,7 @@ class MainActivity : ComponentActivity() {
 
     private fun skip() {
         pendingStart = false
+        pendingTask = ""
         finishSetup()
     }
 
@@ -370,7 +381,7 @@ class MainActivity : ComponentActivity() {
         val resumeStart = pendingStart
         pendingStart = false
         show(Page.HOME)
-        if (resumeStart) startVoice(quick = quickStart)
+        if (resumeStart) startSession(pendingTask, quickStart)
     }
 
     private fun addWidget() {
@@ -445,6 +456,15 @@ class MainActivity : ComponentActivity() {
             addTile()
             true
         }
+        options.menu.add(R.string.text_shortcuts).apply {
+            isCheckable = true
+            isChecked = StartWidget.usesText(this@MainActivity)
+            setOnMenuItemClickListener {
+                setup.edit().putBoolean(TEXT_SHORTCUTS, !it.isChecked).apply()
+                StartWidget.refresh(this@MainActivity)
+                true
+            }
+        }
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             options.menu.add(R.string.replay_setup).setOnMenuItemClickListener {
                 unwrapped = false
@@ -470,12 +490,63 @@ class MainActivity : ComponentActivity() {
         options.show()
     }
 
-    private fun startVoice(quick: Boolean = false) {
+    private fun composeCommand(quick: Boolean = false, draft: String = "") {
+        if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
+        quickStart = quick
+        val input = EditText(this).apply {
+            hint = getString(R.string.command_hint)
+            minLines = 2
+            maxLines = 5
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            setText(draft)
+            setSelection(length())
+        }
+        editor = input
+        val panel = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(input, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val prompt = AlertDialog.Builder(this)
+            .setTitle(R.string.type_command)
+            .setMessage(R.string.command_notice)
+            .setView(panel)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.send_command, null)
+            .setOnDismissListener {
+                if (editor === input) editor = null
+                if (dialog === it) dialog = null
+            }
+            .create()
+        dialog = prompt
+        prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        input.requestFocus()
+        prompt.show()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+            filterTouchesWhenObscured = true
+            setOnClickListener {
+                val task = input.text.toString().trim { it.isWhitespace() || it == '\uFEFF' }
+                when {
+                    task.isEmpty() -> input.error = getString(R.string.command_empty)
+                    task.length > MAX_COMMAND_LENGTH -> input.error = getString(R.string.command_long)
+                    else -> {
+                        editor = null
+                        prompt.dismiss()
+                        startSession(task, quick)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startSession(task: String = "", quick: Boolean = false) {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
         quickStart = quick
         offerWidget = false
         message = ""
         if (!login.signedIn) return show(Page.SIGN_IN)
+        pendingTask = task
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
@@ -516,10 +587,11 @@ class MainActivity : ComponentActivity() {
             if (!connected) message = getString(R.string.controls_timeout)
             else {
                 startForegroundService(Intent(this, SkydiveForeground::class.java)
-                    .putExtra("projection", data).putExtra("task", "").putExtra("home", !quickStart))
+                    .putExtra("projection", data).putExtra("task", pendingTask).putExtra("home", !quickStart))
                 if (quickStart) moveTaskToBack(true)
             }
         }
+        pendingTask = ""
         quickStart = false
         refresh()
     }
@@ -541,7 +613,8 @@ class MainActivity : ComponentActivity() {
             widgetStart = false
             if (page == Page.HOME && !live && !pendingStart) {
                 dialog?.dismiss()
-                startVoice(quick = true)
+                if (StartWidget.usesText(this)) composeCommand(quick = true)
+                else startSession(quick = true)
             }
         }
     }
@@ -560,6 +633,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val MAX_COMMAND_LENGTH = 8192 // kernel/runtime/skydive/session.mjs
+        internal const val TEXT_SHORTCUTS = "text_shortcuts"
         internal fun isServiceEnabled(resolver: ContentResolver, service: ComponentName): Boolean {
             val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             return enabled?.split(':')?.any { ComponentName.unflattenFromString(it) == service } == true

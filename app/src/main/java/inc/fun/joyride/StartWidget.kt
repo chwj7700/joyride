@@ -18,6 +18,9 @@ class StartWidget : AppWidgetProvider() {
         // Absent until a session completes, true until the next visit, then false for good.
         private const val OFFER = "widget_offer"
 
+        internal fun usesText(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+            .getBoolean(MainActivity.TEXT_SHORTCUTS, false)
+
         internal fun sessionCompleted(context: Context) {
             val setup = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
             if (!setup.contains(OFFER)) setup.edit().putBoolean(OFFER, true).apply()
@@ -61,7 +64,8 @@ class StartWidget : AppWidgetProvider() {
             return RemoteViews(context.packageName, R.layout.start_widget).apply {
                 // The launcher can reuse the same view. Hide the whole button and clear its action.
                 setViewVisibility(R.id.widget_start, if (live) View.INVISIBLE else View.VISIBLE)
-                setContentDescription(R.id.widget_start, if (live) null else context.getString(R.string.widget_name))
+                val label = if (usesText(context)) R.string.type_command else R.string.widget_name
+                setContentDescription(R.id.widget_start, if (live) null else context.getString(label))
                 setOnClickPendingIntent(R.id.widget_start, tap)
             }
         }

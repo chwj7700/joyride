@@ -45,13 +45,14 @@ class SetupTest {
         assumeFalse(account.contains("session"))
         val saved = setup.all
         try {
-            setup.edit().putBoolean("welcomed", welcomed).putBoolean("finished", finished).commit()
+            setup.edit().putBoolean("welcomed", welcomed).putBoolean("finished", finished)
+                .remove(MainActivity.TEXT_SHORTCUTS).commit()
             if (signedIn) account.edit().putString("session", "test-only").commit()
             body()
         } finally {
             if (account.getString("session", null) == "test-only") account.edit().remove("session").commit()
             val editor = setup.edit()
-            for (key in listOf("welcomed", "finished", "widget_offer")) {
+            for (key in listOf("welcomed", "finished", "widget_offer", MainActivity.TEXT_SHORTCUTS)) {
                 editor.remove(key)
                 (saved[key] as? Boolean)?.let { editor.putBoolean(key, it) }
             }
@@ -95,7 +96,7 @@ class SetupTest {
             val welcome = WelcomeView(context, false) {}
             val signIn = SetupView(context, false, {}, {}, {}).apply { show("ChatGPT", "", "Sign in with ChatGPT") }
             val access = SetupView(context, true, {}, {}, {}).apply { show("Apps", "", "Enable app access", true) }
-            val home = HomeView(context, {}, {}, {})
+            val home = HomeView(context, {}, {}, {}, {})
             val next = welcome.footer("Next")
             assertEquals(height - context.dp(24), next.bottom)
             assertEquals(next, signIn.footer("Sign in with ChatGPT"))
@@ -159,7 +160,7 @@ class SetupTest {
             val host = object : ContextWrapper(context) {
                 override fun startActivity(intent: Intent) { opened = intent }
             }
-            val credit = HomeView(host, {}, {}, {}).descendants().filterIsInstance<TextView>()
+            val credit = HomeView(host, {}, {}, {}, {}).descendants().filterIsInstance<TextView>()
                 .single { it.text.toString() == "An experiment by fun.inc\nNot affiliated with OpenAI" }
             val text = credit.text as Spanned
             val link = credit.urls.single()
@@ -244,7 +245,7 @@ class SetupTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
                 assertTrue(setup.getBoolean("finished", false))
-                assertEquals(1, a.controls().filterIsInstance<Button>().count())
+                assertTrue(a.button(context.getString(R.string.type_command)).isEnabled)
                 assertTrue(a.controls().none { it is EditText })
                 val start = a.button("Start")
                 assertEquals("Start Joyride with voice", start.contentDescription)
@@ -259,6 +260,54 @@ class SetupTest {
 
     private fun visibleList() = WindowInspector.getGlobalWindowViews().asSequence()
         .flatMap { it.descendants() }.filterIsInstance<ListView>().single { it.isShown }
+
+    private fun commandInput() = WindowInspector.getGlobalWindowViews().asSequence()
+        .flatMap { it.descendants() }.filterIsInstance<EditText>().single { it.isShown }
+
+    @Test fun textCommandValidatesAndSurvivesRecreation() = withSetup(true, true, true) {
+        assumeFalse(SkydiveWindows.instance != null)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.button(context.getString(R.string.type_command)).performClick() }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val input = commandInput()
+                val send = input.rootView.findViewById<Button>(android.R.id.button1)
+                input.setText("   ")
+                send.performClick()
+                assertEquals(context.getString(R.string.command_empty), input.error.toString())
+                input.setText("a".repeat(8193))
+                send.performClick()
+                assertEquals(context.getString(R.string.command_long), input.error.toString())
+                input.setText("내일 일정 확인")
+            }
+            scenario.recreate()
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a ->
+                val input = commandInput()
+                assertEquals("내일 일정 확인", input.text.toString())
+                input.rootView.findViewById<Button>(android.R.id.button1).performClick()
+                assertTrue(a.button("Enable app access").isEnabled)
+            }
+        }
+    }
+
+    @Test fun textShortcutOpensAnEmptyPromptBeforeAccess() = withSetup(true, true, true) {
+        setup.edit().putBoolean(MainActivity.TEXT_SHORTCUTS, true).commit()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { a ->
+                val widget = StartWidget.views(a).apply(a, FrameLayout(a))
+                assertEquals(a.getString(R.string.type_command), widget.contentDescription)
+                assertTrue(widget.performClick())
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val input = commandInput()
+                assertTrue(input.text.isEmpty())
+                input.rootView.findViewById<Button>(android.R.id.button2).performClick()
+            }
+            scenario.onActivity { assertTrue(it.button("Start").isEnabled) }
+        }
+    }
 
     @Test fun sessionLimitPersistsBetweenLaunches() = withSetup(true, true, true) {
         val saved = setup.all[SessionLimit.KEY] as? Int
@@ -315,7 +364,8 @@ class SetupTest {
                 scenario.onActivity { a ->
                     val list = visibleList()
                     val labels = (0 until list.count).map { (list.getItemAtPosition(it) as MenuItem).title }
-                    assertEquals(listOf("Session limit", "Add Widget to Home", "Add to Quick Settings", "Replay setup",
+                    assertEquals(listOf("Session limit", "Add Widget to Home", "Add to Quick Settings",
+                        context.getString(R.string.text_shortcuts), "Replay setup",
                         "Switch account or workspace", "Sign out"), labels)
                     val anchor = a.controls().single { it.contentDescription == "More options" }
                     val buttonPosition = IntArray(2).also(anchor::getLocationOnScreen)
@@ -362,7 +412,8 @@ class SetupTest {
             val widget = idle.apply(context, FrameLayout(context))
             fun checkIdle() {
                 assertEquals(View.VISIBLE, widget.visibility)
-                assertEquals("Start Joyride", widget.contentDescription)
+                val label = if (StartWidget.usesText(context)) R.string.type_command else R.string.widget_name
+                assertEquals(context.getString(label), widget.contentDescription)
                 assertTrue(widget.hasOnClickListeners())
             }
             checkIdle()
@@ -382,7 +433,7 @@ class SetupTest {
             .single { it.provider.packageName == context.packageName }
         assertEquals(context.getString(R.string.app_name), context.applicationInfo.loadLabel(context.packageManager).toString())
         assertEquals("Start Joyride", provider.loadLabel(context.packageManager))
-        assertEquals("Start a voice session with Joy.", provider.loadDescription(context).toString())
+        assertEquals(context.getString(R.string.widget_description), provider.loadDescription(context).toString())
         assertEquals(1, provider.targetCellWidth)
         assertEquals(1, provider.targetCellHeight)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

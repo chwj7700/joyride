@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_description">음성이나 텍스트로 Joy에게 작업을 요청합니다.</string>
+    <string name="type_command">텍스트로 명령하기</string>
+    <string name="command_hint">예) 캘린더에서 내일 일정을 확인해 줘</string>
+    <string name="command_notice">화면 공유를 허용하면 Joy가 화면을 보고 조작합니다. 마이크는 사용하지 않습니다.</string>
+    <string name="send_command">계속</string>
+    <string name="command_empty">명령을 입력해 주세요.</string>
+    <string name="command_long">명령을 8,192자 이내로 줄여 주세요.</string>
+    <string name="text_shortcuts">위젯과 빠른 설정에서 텍스트 입력</string>
+</resources>

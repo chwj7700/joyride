@@ -17,7 +17,14 @@
     <string name="replay_setup">Replay setup</string>
     <string name="sign_out">Sign out</string>
     <string name="widget_name">Start Joyride</string>
-    <string name="widget_description">Start a voice session with Joy.</string>
+    <string name="widget_description">Start a voice session or type a command with Joy.</string>
+    <string name="type_command">Type a command</string>
+    <string name="command_hint">What should Joy do?</string>
+    <string name="command_notice">Joy will see and control your screen after you approve sharing. Your microphone stays off.</string>
+    <string name="send_command">Continue</string>
+    <string name="command_empty">Enter a command first.</string>
+    <string name="command_long">Shorten your command to 8,192 characters or fewer.</string>
+    <string name="text_shortcuts">Use text for widget and tile</string>
     <string name="add_widget">Add Widget to Home</string>
     <string name="add_tile">Add to Quick Settings</string>
     <string name="tile_active">Active</string>
