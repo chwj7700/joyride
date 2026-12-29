@@ -43,9 +43,19 @@ Tap **Stop repeating** in the notification or tap the repeat status in Joyride t
 
 ## Session context
 
-Select **Include excerpts of earlier requests in follow-ups** to keep the first and three recent distinct accepted text requests in memory. Joyride extracts up to 320 UTF-16 units per request, removes duplicates and drops older entries. It never adds screenshots, replies, clipboard contents, microphone transcripts or text from controlled apps to this summary.
+Select **Include excerpts of earlier requests in follow-ups** to keep the first and three recent distinct accepted text requests in memory for this session. Joyride extracts up to 320 UTF-16 units per request. With only this option enabled, summaries exclude agent replies and action details.
 
-During a session open **••• → Session context** to review excerpts and command counts, set a pinned note (up to 512 units), change the option, or clear the local context. The note and excerpts share a 1,536-unit budget within the 8,192-unit message limit. New input wins if there is no room. Clearing memory affects future messages only. A receipt confirms delivery, not task completion. Local memory ends with the session. This feature does not change the server model or its context window.
+During a session open **••• → Session context** to review excerpts and command counts, set a pinned note (up to 512 units), change the options, or clear the local context. The reference budget is 1,536 units for session-only memory or 6,144 with saved progress, within the 8,192-unit message limit. New input wins if there is no room. Clearing memory affects future messages only. The server model and context window stay the same.
+
+### Resume a task
+
+1. Enable **Save task progress and replies for later** in the text dialog or **••• → Session context**. This also enables request excerpts. The first saved content replaces the one previous record. Ordinary sessions leave the record alone.
+2. After disconnection, open **Resume saved task** on the home screen. Review the timestamp, requests, note, recent actions, outcomes and agent reports. Add a correction or next step (up to 1,024 units) if needed.
+3. Tap **Resume** and approve screen sharing again. Joyride opens a fresh text session using the reviewed record. Repeat mode stays off. The agent is asked to check the current screen, avoid repeating finished work and confirm uncertain external actions before retrying. Check the outcome yourself before continuing a sensitive task.
+
+Adjacent identical actions are counted together. The record retains eight recent groups plus the latest failure, skip, uncertain dispatch and up to three recent agent reports (384 units each). Device success only means dispatch was accepted. Agent reports are unverified excerpts. A missing result is marked unknown. Voice recordings, screenshots, clipboard data, raw editor contents and key arguments are excluded. Requests, pinned notes, package names and agent replies can still contain private information. They are sent as context on follow-ups and confirmed resume.
+
+The phone writes one encrypted checkpoint after updates, using Android Keystore and app-private storage excluded from backups. Abrupt process death may lose the latest pending write. Use **Delete record** in the preview, clear a saved task during the session, or sign out to erase the local copy. Fresh sign-ins also clear it. Token refreshes preserve it.
 
 In the text dialog, **Shorten** prepares a draft from 128–65,536 UTF-16 units without sending it. It keeps the beginning, end and selected constraint lines. Review omissions before sending or tap **Restore** to recover the draft. Notification and bubble replies are never shortened automatically.
 

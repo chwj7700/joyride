@@ -5,6 +5,7 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties.*
 import android.util.Base64
+import inc.`fun`.joyride.skydive.CheckpointStore
 import org.json.JSONObject
 import java.net.*
 import java.security.*
@@ -22,6 +23,7 @@ class ChatLogin(context: Context) {
 
     private val returnMessage = context.getString(R.string.return_to_finish)
     private val declinedMessage = context.getString(R.string.login_cancelled)
+    private val app = context.applicationContext
     private val store = context.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val client = "app_EMoamEEZ73f0CkXaXp7hrann"
     private val issuer = "https://auth.openai.com"
@@ -40,6 +42,7 @@ class ChatLogin(context: Context) {
 
     fun signOut() {
         store.edit().clear().apply()
+        CheckpointStore.clear(app)
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }
 
@@ -168,7 +171,10 @@ class ChatLogin(context: Context) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             val bytes = cipher.iv + cipher.doFinal(auth.toString().toByteArray())
-            check(store.edit().putString("session", Base64.encodeToString(bytes, Base64.NO_WRAP)).commit())
+            val edit = store.edit().putString("session", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            if (refreshing == null) edit.putString("checkpointOwner", java.util.UUID.randomUUID().toString())
+            check(edit.commit())
+            if (refreshing == null) CheckpointStore.clear(app)
             return access
         } finally { request.disconnect() }
     }

@@ -5,6 +5,7 @@ import android.media.projection.MediaProjection
 import android.os.*
 import android.util.Log
 import inc.`fun`.joyride.ChatLogin
+import inc.`fun`.joyride.R
 import kotlinx.coroutines.*
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.json.JSONObject
@@ -119,10 +120,19 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     private fun currentGeneration() =
         if (live && !closed && formats.current != null) owner.generation else -1L
 
-    fun start() {
+    fun start(resume: String? = null) {
         scope.launch {
             var stage = "WebRTC"
             try {
+                if (resume != null) {
+                    val saved = owner.archive.read(resume)
+                    if (closed) return@launch
+                    if (saved == null || voice || task.length > SessionMemory.RESUME_LIMIT ||
+                        !owner.memory.restore(saved, task == owner.getString(R.string.resume_default))) {
+                        finish(owner.getString(R.string.resume_unavailable))
+                        return@launch
+                    }
+                }
                 initialize(owner)
                 val context = EglBase.create().also { egl = it }.eglBaseContext
                 val encoder = SkydiveVideo(context, ::currentGeneration, { epoch, stamp, w, h ->

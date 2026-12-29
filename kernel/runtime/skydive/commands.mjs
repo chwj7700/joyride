@@ -5,6 +5,36 @@
 // about whether Android has already acted. RPC and envelope errors are fatal.
 export class InvalidCommand extends Error {}
 
+// Only fixed, local categories may cross into the work log. Unknown commands
+// and invalid arguments can still get a failed/skipped result.
+export function commandKind(command) {
+  switch (command?.type) {
+    case 'computer.click': return command.button === 'right' ? 'long_press' : 'tap';
+    case 'computer.drag': return 'drag';
+    case 'computer.scroll': return 'scroll';
+    case 'computer.text': return 'text';
+    case 'computer.press':
+    case 'computer.hotkey': {
+      const value = command.type === 'computer.press' ? command.key : command.name;
+      const key = typeof value === 'string' ? value.toLowerCase() : '';
+      if (['back','esc','escape','browser_back','browserback','alt+left'].includes(key)) return 'back';
+      if (key === 'spotlight') return 'search';
+      if (command.character != null || key === 'space' || key === 'spacebar') return 'text';
+      return 'key';
+    }
+    case 'computer.move': return 'move';
+    case 'computer.hold': return 'hold';
+    case 'computer.release': return 'release';
+    case 'computer.sleep': return 'wait';
+    case 'computer.ink': return command.tool === 'text1' ? 'reply' : 'ink';
+    case 'computer.annotations.clear': return 'ink';
+    case 'computer.label': return 'reply';
+    case 'computer.stop': return 'stop';
+    case 'computer.hangup': return 'hangup';
+    default: return 'other';
+  }
+}
+
 // The Swift decoder reads independent nested containers for the two
 // axes. A relative move needs a known cursor on this Android window.
 function axis(value, origin) {

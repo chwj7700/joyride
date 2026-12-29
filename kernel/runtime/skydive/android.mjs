@@ -1,6 +1,6 @@
 // Android end of a live computer-use session. The transport owns delivery and may
 // request one frame while executing a command. Never replay an input.
-import {InvalidCommand, commandEvents, desktopCommand, desktopInk, editorKey} from './commands.mjs';
+import {InvalidCommand, commandEvents, commandKind, desktopCommand, desktopInk, editorKey} from './commands.mjs';
 import timers from 'node:timers/promises';
 import timing from './timing.json' with {type:'json'};
 
@@ -66,7 +66,7 @@ export async function observeWindow(observe, signal) {
   }
 }
 
-export async function openSkydive(app, call, signal, task, onFailure, retainDisplay = false, onLabel, repeat) {
+export async function openSkydive(app, call, signal, task, onFailure, retainDisplay = false, onLabel, repeat, onPending) {
   if (typeof app !== 'string' || !app.trim()) throw Error('App required');
   const {sessionId, threadId} = skydiveTask(task);
   const rpc = (method, params) => call('cua.call', {method, params:{...params, app}}, sessionId, threadId);
@@ -179,7 +179,7 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
     } catch (error) { return fail(error); }
     finally { reading = false; }
   }
-  async function execute({command_id, frame_id, command, x, y, input_video_capture_ntp_ms: capture}, typedText, phase, tapPicture) {
+  async function execute({command_id, frame_id, command, x, y, input_video_capture_ntp_ms: capture, kind}, typedText, phase, tapPicture) {
     active();
     if (acting) throw Error('A command is already pending');
     const picture = capture === undefined ? frame : tapPicture ?? pictures.get(capture) ??
@@ -214,6 +214,9 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
           if (edit.replacement === 'deleted' && (typedText !== undefined || params.key === 'ctrl+v'))
             params.after_delete = true;
         }
+        // A lost connection after dispatch leaves the external effect unknown.
+        // A cursor preview alone, unlike an in-progress drag, cannot edit the phone.
+        if (op.method && kind) onPending?.(kind);
         const accepted = await rpc(op.method ?? 'skydive_cursor', params);
         if (accepted === false) {
           pictures.clear();
@@ -244,7 +247,7 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
   }
   async function dispatch(body, command_id, input_video_capture_ntp_ms, tap) {
     if (stopped) return {interrupted:true};
-    const source = {command_id, input_video_capture_ntp_ms};
+    const source = {command_id, input_video_capture_ntp_ms, kind:commandKind(body)};
     // Relative sleep never changes the active picture or extends the hold
     // watchdog. Stop, steering and window changes abort the wait immediately.
     if (body.type === 'computer.sleep') {

@@ -6,6 +6,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import inc.`fun`.joyride.art.dp
+import inc.`fun`.joyride.skydive.CheckpointStore
 import inc.`fun`.joyride.skydive.SessionMemory
 import inc.`fun`.joyride.skydive.SkydiveForeground
 
@@ -16,6 +17,7 @@ internal fun MainActivity.memoryDialog(session: SkydiveForeground, dismissed: (D
         isChecked = state.enabled
         filterTouchesWhenObscured = true
     }
+    val save = saveChoice(remember, state.saving)
     val note = EditText(this).apply {
         hint = getString(R.string.memory_hint)
         imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -26,19 +28,15 @@ internal fun MainActivity.memoryDialog(session: SkydiveForeground, dismissed: (D
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(20), dp(12), dp(20), dp(8))
-        fun label(value: String) = addView(TextView(context).apply {
-            text = value
-            setPadding(0, dp(6), 0, dp(6))
-        })
         label(getString(R.string.memory_stats, state.accepted, state.succeeded, state.skipped, state.failed))
         if (state.omitted > 0) label(getString(R.string.memory_omitted, state.omitted))
         label(getString(R.string.memory_help))
         addView(note)
         addView(remember)
-        if (state.excerpts.isNotEmpty()) {
-            label(getString(R.string.memory_excerpts))
-            state.excerpts.forEachIndexed { i, excerpt -> label("${i + 1}. $excerpt") }
-        }
+        addView(save)
+        saveExplanation(save, remember, !state.saving && CheckpointStore.exists(context))
+        if (state.saving && CheckpointStore.saveFailed) label(getString(R.string.checkpoint_failed), true)
+        progress(state.checkpoint)
     }
     val prompt = AlertDialog.Builder(this)
         .setTitle(R.string.session_memory)
@@ -57,7 +55,7 @@ internal fun MainActivity.memoryDialog(session: SkydiveForeground, dismissed: (D
             if (text.length > SessionMemory.NOTE_LIMIT) {
                 note.error = getString(R.string.memory_limit)
             } else {
-                if (SkydiveForeground.active === session) session.memory.configure(remember.isChecked, text)
+                if (SkydiveForeground.active === session) session.memory.configure(remember.isChecked, text, save.isChecked)
                 prompt.dismiss()
             }
         }

@@ -30,6 +30,8 @@ import inc.`fun`.joyride.art.SetupView
 import inc.`fun`.joyride.art.WelcomeView
 import inc.`fun`.joyride.art.dp
 import inc.`fun`.joyride.skydive.SkydiveWindows
+import inc.`fun`.joyride.skydive.TaskArchive
+import inc.`fun`.joyride.skydive.CheckpointStore
 import java.util.Locale
 import org.junit.Assert.*
 import org.junit.Assume.assumeFalse
@@ -263,6 +265,53 @@ class SetupTest {
 
     private fun commandInput() = WindowInspector.getGlobalWindowViews().asSequence()
         .flatMap { it.descendants() }.filterIsInstance<EditText>().single { it.isShown }
+
+    @Test fun reviewSavedProgressBeforeSharing() = withSetup(true, true, true) {
+        assumeFalse(CheckpointStore.exists(context))
+        val previousOwner = account.getString("checkpointOwner", null)
+        val archive = TaskArchive(context)
+        try {
+            val task = archive.memory()
+            task.configure(true, "조회만", persist = true)
+            task.recordInput("비행 일정")
+            task.recordReply("항공편 확인")
+            val old = requireNotNull(archive.read())
+            task.recordPending("tap")
+            task.recordTarget("com.example.trip")
+            task.close()
+            assertNull(archive.read(old.revision))
+            val record = requireNotNull(archive.read())
+            assertEquals("com.example.trip", record.pending?.app)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.button(context.getString(R.string.resume_task)).performClick() }
+                val deadline = SystemClock.uptimeMillis() + 6000
+                var reviewed = false
+                while (!reviewed && SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity {
+                        val input = runCatching { commandInput() }.getOrNull() ?: return@onActivity
+                        val values = input.rootView.descendants().filterIsInstance<TextView>()
+                            .joinToString(" ") { v -> v.text.toString() }
+                        assertTrue(values.contains("조회만") && values.contains("비행 일정"))
+                        assertTrue(values.contains("항공편 확인") && values.contains("com.example.trip"))
+                        assertTrue(values.contains(context.getString(R.string.checkpoint_unknown)))
+                        input.setText("가".repeat(1025))
+                        input.rootView.findViewById<Button>(android.R.id.button1).performClick()
+                        assertNotNull(input.error)
+                        input.rootView.findViewById<Button>(android.R.id.button2).performClick()
+                        reviewed = true
+                    }
+                    if (!reviewed) SystemClock.sleep(50)
+                }
+                assertTrue(reviewed)
+                assertEquals(record, archive.read())
+            }
+            account.edit().putString("checkpointOwner", "different-login").commit()
+            assertNull(TaskArchive(context).read())
+        } finally {
+            CheckpointStore.clear(context)
+            account.edit().putString("checkpointOwner", previousOwner).commit()
+        }
+    }
 
     @Test fun compactDraftAllowsReviewAndRestore() = withSetup(true, true, true) {
         val draft = "시작\n" + "하나".repeat(5000) + "\n결제 금지\n" + "둘".repeat(5000) + "\n끝"

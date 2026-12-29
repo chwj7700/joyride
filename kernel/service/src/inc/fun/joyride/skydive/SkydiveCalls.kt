@@ -41,7 +41,9 @@ internal class SkydiveCalls(
                 engine.function("inputAccepted") { if (!closed) main.post(accepted); Unit }
                 engine.function("prepareInputText") { memory.prepare(it[0] as String) }
                 engine.function("rememberInputText") { memory.recordInput(it[0] as String) }
-                engine.function("recordActionResult") { memory.recordResult(it[0] as String) }
+                engine.function("recordPendingAction") { memory.recordPending(it[0] as String) }
+                engine.function("recordActionResult") { memory.recordResult(it[0] as String, it[1] as String) }
+                engine.function("recordAgentReply") { memory.recordReply(it[0] as String) }
                 engine.function("repeatAllowed") { args -> !closed && repeatAllowed((args[0] as Number).toLong()) }
                 engine.function("endCall") { args ->
                     val outcome = when {

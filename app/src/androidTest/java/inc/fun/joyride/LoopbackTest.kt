@@ -52,6 +52,79 @@ class LoopbackTest {
         } finally { calls.close() }
         assertTrue(memory.snapshot().excerpts.isEmpty())
     }
+    @Test fun resumeProgressThroughEmbeddedEngine(): Unit = runBlocking {
+        val slot = CheckpointSlot("joyride.test.resume")
+        val goal = "서울 일정 확인"
+        val resume = "내일 일정부터 이어서 확인"
+        val output = Channel<String>(8)
+        val active = Channel<Unit>(2)
+        val interrupted = CompletableDeferred<Unit>()
+        fun memory() = SessionMemory(write = { slot.save(context, it.encode("test-owner")) })
+        fun engine(memory: SessionMemory) = SkydiveCalls(context, { output.trySend(it) },
+            { active.trySend(Unit) }, { output.close(IllegalStateException("Session ended: $it")) },
+            memory = memory) { method, _, ack ->
+            // Simulate a disconnect after Back has been dispatched, before any result.
+            if (method == "press_key") interrupted.complete(Unit)
+            else ack(method == "type_text" || method == "skydive_label")
+        }
+        suspend fun next() = JSONObject(withTimeout(10000) { output.receive() })
+        suspend fun SkydiveCalls.begin(id: String, text: String): JSONObject {
+            post("start", JSONObject().put("id", id).put("task", text))
+            post("event", """{"type":"session.created","session":{"id":"$id"}}""")
+            return next().also { assertEquals("input.text.append", it.getString("type")) }
+        }
+        suspend fun SkydiveCalls.accept(event: JSONObject) {
+            post("event", JSONObject().put("type", "input.accepted").put("delivery", "inference_transport")
+                .put("client_event_id", event.getString("event_id"))
+                .put("submission_id", event.getString("submission_id")).toString())
+            withTimeout(5000) { active.receive() }
+        }
+        fun SkydiveCalls.command(seq: Int, stamp: Int, body: String) {
+            post("event", """{"type":"computer.commands","batch_seq":$seq,"updates":[{"op":"ready",
+                "command_id":"$seq","input_video_capture_ntp_ms":$stamp,"command":$body}]}""")
+        }
+        fun SkydiveCalls.frame(stamp: Int) {
+            post("frame", JSONObject().put("frame_id", stamp).put("input_video_capture_ntp_ms", stamp)
+                .put("width", 540).put("height", 1212).put("input_window", 1))
+        }
+        suspend fun status() = next().getJSONArray("results").getJSONObject(0).getString("status")
+        try {
+            slot.clear(context)
+            val first = memory().apply { configure(true, persist = true) }
+            engine(first).use { calls ->
+                calls.accept(calls.begin("one", goal))
+                calls.frame(1)
+                calls.command(1, 1, """{"type":"computer.text","text":"PRIVATE EDIT"}""")
+                assertEquals("succeeded", status())
+                calls.command(2, 1, """{"type":"computer.scroll","dx":0,"dy":10}""")
+                assertEquals("skipped", status())
+                calls.frame(2)
+                calls.command(3, 2, """{"type":"computer.label","text":"오늘 일정 확인 완료"}""")
+                assertEquals("succeeded", status())
+                calls.command(4, 2, """{"type":"computer.hotkey","name":"back"}""")
+                withTimeout(5000) { interrupted.await() }
+            }
+            val saved = requireNotNull(TaskCheckpoint.decode(requireNotNull(slot.read(context)), "test-owner"))
+            assertEquals("back", saved.pending?.action)
+            val restored = memory()
+            assertTrue(restored.restore(saved, automaticPrompt = false))
+            engine(restored).use { calls ->
+                val initial = calls.begin("two", resume)
+                val wire = initial.getString("text")
+                assertTrue(wire.contains(goal) && wire.endsWith(resume))
+                assertTrue(wire.contains("text succeeded") && wire.contains("scroll skipped"))
+                assertTrue(wire.contains("오늘 일정 확인 완료") && wire.contains("back unknown"))
+                assertFalse(wire.contains("PRIVATE EDIT"))
+                assertEquals(listOf(goal), restored.snapshot().excerpts)
+                calls.accept(initial)
+                assertEquals(listOf(goal, resume), restored.snapshot().excerpts)
+                calls.post("append", "오후만")
+                val follow = next().getString("text")
+                assertTrue(follow.contains(resume) && follow.endsWith("오후만"))
+                assertEquals(1, Regex("Current request:").findAll(follow).count())
+            }
+        } finally { slot.clear(context) }
+    }
     @Test fun repeatTurnThroughEmbeddedEngine(): Unit = runBlocking {
         val output = Channel<String>(8)
         val activated = CompletableDeferred<Unit>()

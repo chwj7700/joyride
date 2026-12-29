@@ -447,6 +447,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
     private var access: SkydiveAccessView? = null
     private val footer = LinearLayout(context)
     private val command = context.pill(context.getString(R.string.type_command), false, compose)
+    private val resume = context.pill(context.getString(R.string.resume_task), false) {}.apply { visibility = GONE }
     private val status = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val menu = ImageButton(context).apply {
         setImageResource(R.drawable.more)
@@ -500,6 +501,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPagePadding()
+            addView(resume, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = context.dp(8) })
             addView(command, WRAP_CONTENT, WRAP_CONTENT)
             addView(context.label("Join our Discord", color = ink, weight = 600).apply {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.external, 0)
@@ -541,6 +543,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
 
     fun showAccount(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit) {
         control.visibility = GONE
+        resume.visibility = GONE
         command.visibility = GONE
         status.visibility = GONE
         menu.visibility = if (signing) INVISIBLE else VISIBLE
@@ -552,7 +555,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
     }
 
     fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null,
-             cancelRepeat: (() -> Unit)? = null) {
+             cancelRepeat: (() -> Unit)? = null, resumeTask: (() -> Unit)? = null) {
         access?.let {
             removeView(it)
             access = null
@@ -562,6 +565,8 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
         button.text = if (live) "Stop" else "Start"
         command.setText(if (live) R.string.follow_up else R.string.type_command)
         command.visibility = if (pending) GONE else VISIBLE
+        resume.visibility = if (!live && !pending && resumeTask != null) VISIBLE else GONE
+        resume.setOnClickListener { resumeTask?.invoke() }
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending

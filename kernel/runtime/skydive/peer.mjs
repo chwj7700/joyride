@@ -64,7 +64,13 @@ function call(_, {method, params}) {
   });
   const id = ++serial;
   return new Promise(resolve => {
-    pending.set(id, resolve);
+    // Labels, status updates and text annotations all reach the same banner.
+    // Never retain an edit, a speculative preview or a refused display.
+    const caption = method === 'skydive_label' || (method === 'skydive_ink' && typeof params.text === 'string');
+    pending.set(id, caption ? shown => {
+      if (shown === true) globalThis.recordAgentReply?.(params.text);
+      resolve(shown);
+    } : resolve);
     dispatch(id, method, JSON.stringify(params));
   });
 }
@@ -73,7 +79,8 @@ async function start(config) {
   ink = config.ink === true;
   voice = config.task === '';
   setRepeat(config.task, config.repeatId);
-  stream = await openSkydive('phone', call, undefined, {sessionId:randomUUID()}, finish, false, undefined, repeat);
+  stream = await openSkydive('phone', call, undefined, {sessionId:randomUUID()}, finish, false, undefined,
+    repeat, globalThis.recordPendingAction);
   session = typedSession({
     voice, instruction:voice ? undefined : config.task,
     send:event => sendMessage(JSON.stringify(event)), ready:activate, close:finish,

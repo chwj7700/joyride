@@ -2,6 +2,7 @@
 // history, microphone or device access here. A session ID binds two replies
 // from the same peer. It does not authenticate the signaling service.
 import {randomUUID} from 'node:crypto';
+import {commandKind} from './commands.mjs';
 import timing from './timing.json' with {type:'json'};
 
 export const channelOptions = Object.freeze({negotiated:true, id:0});
@@ -223,7 +224,12 @@ export function typedSession({instruction, voice = false, send, ready, close, co
       await commands(event, (result, terminal) => {
         if (ended) return;
         if (result.status === 'skipped') onStage?.('skipped');
-        recordResult?.(result.status);
+        // A completion can be deferred behind another batch. Resolve it against
+        // its own ready body, never a preview or the most recent dispatch.
+        if (recordResult) {
+          const update = event.updates?.find(u => u.op === 'ready' && u.command_id === result.command_id);
+          recordResult(result.status, commandKind(update?.command));
+        }
         sendResult({type:'computer.command.results', results:[result], held_modifiers:[]});
         if (terminal) {
           disconnect();

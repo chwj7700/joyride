@@ -29,6 +29,8 @@ import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
 import inc.`fun`.joyride.art.*
 import inc.`fun`.joyride.skydive.SkydiveForeground
+import inc.`fun`.joyride.skydive.CheckpointStore
+import inc.`fun`.joyride.skydive.TaskArchive
 import inc.`fun`.joyride.skydive.SessionMemory
 import inc.`fun`.joyride.skydive.compactText
 import inc.`fun`.joyride.skydive.SkydiveWindows
@@ -71,6 +73,11 @@ class MainActivity : ComponentActivity() {
     private var pendingTask = ""
     private var pendingRepeat = false
     private var pendingMemory = false
+    private var pendingSave = false
+    private var pendingResume: String? = null
+    private var saveChoice: CheckBox? = null
+    private val previewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var preview: Job? = null
     private var memoryChoice: CheckBox? = null
     private var memorySession: String? = null
     private var beforeCompact: String? = null
@@ -106,6 +113,8 @@ class MainActivity : ComponentActivity() {
         pendingTask = state?.getString("pendingTask").orEmpty()
         pendingRepeat = state?.getBoolean("pendingRepeat") == true
         pendingMemory = state?.getBoolean("pendingMemory") == true
+        pendingSave = state?.getBoolean("pendingSave") == true
+        pendingResume = state?.getString("pendingResume")
         quickStart = state?.getBoolean("quickStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
@@ -123,7 +132,8 @@ class MainActivity : ComponentActivity() {
         state?.getString("draft")?.let {
             if (state.getString("editingSession") == SkydiveForeground.active?.sessionId) {
                 beforeCompact = state.getString("beforeCompact")
-                composeCommand(quickStart, it, state.getBoolean("draftRepeat"), state.getBoolean("draftMemory"))
+                composeCommand(quickStart, it, state.getBoolean("draftRepeat"), state.getBoolean("draftMemory"),
+                    state.getBoolean("draftSave"))
             }
         }
     }
@@ -141,6 +151,9 @@ class MainActivity : ComponentActivity() {
         if (pendingStart) out.putString("pendingTask", pendingTask)
         out.putBoolean("pendingRepeat", pendingStart && pendingRepeat)
         out.putBoolean("pendingMemory", pendingStart && pendingMemory)
+        out.putBoolean("pendingSave", pendingStart && pendingSave)
+        if (pendingStart) out.putString("pendingResume", pendingResume)
+        out.putBoolean("draftSave", saveChoice?.isChecked == true)
         out.putBoolean("draftMemory", memoryChoice?.isChecked == true)
         out.putBoolean("draftRepeat", repeatChoice?.isChecked == true)
         editor?.takeIf { it.length() <= MAX_DRAFT_LENGTH }?.let {
@@ -274,9 +287,14 @@ class MainActivity : ComponentActivity() {
                 if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible.value === this) {
                     offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
                 }
-                val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
+                val status = when {
+                    controlsWait.deadline != 0L -> getString(R.string.controls_wait)
+                    CheckpointStore.saveFailed && message.isEmpty() -> getString(R.string.checkpoint_failed)
+                    else -> message
+                }
                 view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null,
-                    cancelRepeat = SkydiveForeground.active?.takeIf { it.repeating }?.let { it::cancelRepeat })
+                    cancelRepeat = SkydiveForeground.active?.takeIf { it.repeating }?.let { it::cancelRepeat },
+                    resumeTask = if (!live && !pendingStart && CheckpointStore.exists(this)) ::reviewTask else null)
             }
         }
     }
@@ -409,7 +427,7 @@ class MainActivity : ComponentActivity() {
         val resumeStart = pendingStart
         pendingStart = false
         show(Page.HOME)
-        if (resumeStart) startSession(pendingTask, quickStart, pendingRepeat, pendingMemory)
+        if (resumeStart) startSession(pendingTask, quickStart, pendingRepeat, pendingMemory, pendingSave, pendingResume)
     }
 
     private fun addWidget() {
@@ -530,8 +548,31 @@ class MainActivity : ComponentActivity() {
         options.show()
     }
 
+    private fun reviewTask() {
+        fun available() = page == Page.HOME && login.signedIn && !live && !pendingStart &&
+            !accessDenied && !signing && visible.value === this && dialog?.isShowing != true
+        if (!available() || preview?.isActive == true) return
+        val archive = TaskArchive(this)
+        preview = previewScope.launch {
+            val saved = withContext(Dispatchers.IO) { archive.read() }
+            if (!available()) return@launch
+            dialog = resumeDialog(saved, remove = {
+                dialog = AlertDialog.Builder(this@MainActivity).setMessage(R.string.resume_delete_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.resume_delete) { _, _ ->
+                        if (!live && !pendingStart && !signing) {
+                            CheckpointStore.clear(applicationContext)
+                            refresh()
+                        }
+                    }.show()
+            }, resume = { revision, task ->
+                if (available()) startSession(task, quick = true, remember = true, persist = true, resume = revision)
+            })
+        }
+    }
+
     private fun composeCommand(quick: Boolean = false, draft: String = "", draftRepeat: Boolean = false,
-                               draftMemory: Boolean = false) {
+                               draftMemory: Boolean = false, draftSave: Boolean = false) {
         if (page != Page.HOME || accessDenied || signing || pendingStart || editor != null) return
         val session = SkydiveForeground.active
         editingSession = session?.sessionId
@@ -560,6 +601,8 @@ class MainActivity : ComponentActivity() {
             visibility = if (session == null) View.VISIBLE else View.GONE
         }
         memoryChoice = remember
+        val save = saveChoice(remember, draftSave)
+        saveChoice = save
         val compactStatus = TextView(this).apply {
             visibility = if (beforeCompact == null) View.GONE else View.VISIBLE
             setText(R.string.compact_review)
@@ -575,6 +618,10 @@ class MainActivity : ComponentActivity() {
             addView(input, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(compactStatus, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(remember, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            if (session == null) {
+                addView(save, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                saveExplanation(save, remember, CheckpointStore.exists(context))
+            }
             addView(repeat, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(warning, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
@@ -588,6 +635,7 @@ class MainActivity : ComponentActivity() {
             .setOnDismissListener {
                 if (memoryChoice === remember) {
                     memoryChoice = null
+                    saveChoice = null
                     beforeCompact = null
                 }
                 if (repeatChoice === repeat) repeatChoice = null
@@ -636,7 +684,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         editor = null
                         prompt.dismiss()
-                        if (session == null) startSession(task, quick, repeat.isChecked, remember.isChecked)
+                        if (session == null) startSession(task, quick, repeat.isChecked, remember.isChecked, save.isChecked)
                         else moveTaskToBack(true)
                     }
                 }
@@ -645,7 +693,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startSession(task: String = "", quick: Boolean = false, repeat: Boolean = false,
-                             remember: Boolean = false) {
+                             remember: Boolean = false, persist: Boolean = false, resume: String? = null) {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
         quickStart = quick
         offerWidget = false
@@ -654,6 +702,8 @@ class MainActivity : ComponentActivity() {
         pendingTask = task
         pendingRepeat = repeat
         pendingMemory = remember
+        pendingSave = persist
+        pendingResume = resume
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
@@ -705,6 +755,7 @@ class MainActivity : ComponentActivity() {
                 startForegroundService(Intent(this, SkydiveForeground::class.java)
                     .putExtra("projection", data).putExtra("task", pendingTask).putExtra("repeat", pendingRepeat)
                     .putExtra("remember", pendingMemory)
+                    .putExtra("persist", pendingSave).putExtra("resume", pendingResume)
                     .putExtra("home", !quickStart))
                 if (quickStart) moveTaskToBack(true)
             }
@@ -759,6 +810,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        previewScope.cancel()
         dialog?.dismiss()
         super.onDestroy()
     }
