@@ -139,7 +139,8 @@ export function desktopCommand(command, cursor, frame) {
   throw new InvalidCommand('Unsupported or invalid desktop command');
 }
 
-export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding) {
+export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding,
+    keepOpen = () => Boolean(endVoiceTurn)) {
   let lastBatch, serial = 0, busy = false, check, revision = 0;
   let tail, waiting = 0;
   const deferredReports = [];
@@ -229,7 +230,7 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding)
           (previous?.text && !['computer.text','computer.label','computer.ink'].includes(command.type))) throw Error('Missing or conflicting command');
       if (command.type === 'computer.hold') queuedHolds.add(id);
       ready.push({id, command, stamp, terminal});
-      if (terminal && (command.type === 'computer.hangup' || !endVoiceTurn)) break;
+      if (terminal && (command.type === 'computer.hangup' || !keepOpen())) break;
     }
     return ready;
   }
@@ -349,7 +350,7 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding)
         // Mac Live Voice can send several stops on the same channel. End
         // this sequence, including pending previews and the rest of this
         // batch. A hangup still releases the whole session immediately.
-        if (command.type === 'computer.stop' && endVoiceTurn) {
+        if (command.type === 'computer.stop' && keepOpen()) {
           interrupt({voiceStop:true});
           endVoiceTurn();
           acknowledge(id, 'succeeded');
@@ -381,5 +382,6 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding)
       }
     }
   }
-  return {receive, interrupt, get paused() { return Boolean(check); }, get revision() { return revision; }};
+  return {receive, interrupt, get paused() { return Boolean(check); }, get revision() { return revision; },
+    get idle() { return !check && !busy && !waiting && !pending.size && !holding(); }};
 }

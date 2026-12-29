@@ -66,7 +66,7 @@ export async function observeWindow(observe, signal) {
   }
 }
 
-export async function openSkydive(app, call, signal, task, onFailure, retainDisplay = false, onLabel) {
+export async function openSkydive(app, call, signal, task, onFailure, retainDisplay = false, onLabel, repeat) {
   if (typeof app !== 'string' || !app.trim()) throw Error('App required');
   const {sessionId, threadId} = skydiveTask(task);
   const rpc = (method, params) => call('cua.call', {method, params:{...params, app}}, sessionId, threadId);
@@ -420,12 +420,14 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
       if (!stopped) void rpc('drag', {stream_id, gesture_id, input_window, phase:'cancel'})
         .catch(error => { if (!stopped) { onFailure?.(error); void stop().catch(() => {}); } });
     }
-  }, liveVoice ? () => {
+  }, () => {
     // The next spoken instruction needs its own post-stop observation.
     pictures.clear();
     inputEpoch++;
     resample = true;
-  } : undefined, () => drag ? 'held' : modifiers.length ? 'editing' : undefined);
+    repeat?.turnEnded();
+  }, () => drag ? 'held' : modifiers.length ? 'editing' : undefined,
+  () => liveVoice || Boolean(repeat?.enabled));
   async function receive(event, report, skip = false) {
     active();
     try { return await events.receive(event, report, skip); }
@@ -444,5 +446,6 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
     await rpc('skydive_label', {stream_id, input_window:picture.input_window, text});
   }
   function audio() { active(); return rpc('skydive_audio', {stream_id}); }
-  return {next, audio, announce, requestKeyFrame, execute:input => execute(input), receive, redirect, stop};
+  return {next, audio, announce, requestKeyFrame, execute:input => execute(input), receive, redirect, stop,
+    get idle() { return !stopped && !acting && events.idle; }};
 }

@@ -38,6 +38,21 @@ class SkydiveForeground : android.app.Service() {
     internal val sessionId = java.util.UUID.randomUUID().toString()
     private var readyForInput = false
     private var sending = false
+    private var requestNumber = 0L
+    @Volatile internal var repeatId = 0L
+        private set
+    internal val repeating get() = repeatId != 0L
+    internal fun repeatAllowed(id: Long) = id > 0 && repeatId == id && active === this &&
+        generation >= 0 && getSystemService(PowerManager::class.java)!!.isInteractive &&
+        !getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked
+
+    internal fun cancelRepeat() {
+        if (active !== this || !repeating) return
+        repeatId = 0L
+        peer?.cancelRepeat()
+        updateNotification(R.string.follow_hint)
+        MainActivity.update()
+    }
     internal val followUpAction by lazy {
         val intent = Intent().setClassName(this, "$packageName.FollowUp")
             .setIdentifier(sessionId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -61,6 +76,11 @@ class SkydiveForeground : android.app.Service() {
     }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "cancelRepeat") {
+            if (intent.identifier == sessionId) cancelRepeat()
+            if (active == null) stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent?.action == "stop") { end(); stopSelf(); return START_NOT_STICKY }
         if (active != null) return START_NOT_STICKY
         val projection = intent?.getParcelableExtra("projection", Intent::class.java)
@@ -71,6 +91,7 @@ class SkydiveForeground : android.app.Service() {
         ax.dismissEndAlert()
         val manager = getSystemService(NotificationManager::class.java)!!
         manager.createNotificationChannel(NotificationChannel("session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
+        if (task.isNotBlank() && intent.getBooleanExtra("repeat", false)) repeatId = ++requestNumber
         val note = sessionNotification(R.string.connecting)
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
@@ -99,11 +120,16 @@ class SkydiveForeground : android.app.Service() {
         val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "session")
             .setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle(getString(R.string.session_active))
+            .setContentTitle(getString(if (repeating) R.string.repeat_active else R.string.session_active))
             .setContentText(getString(status))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
         if (readyForInput && !sending) note.addAction(SessionReply.action(this, sessionId))
+        if (repeating) {
+            val cancel = PendingIntent.getService(this, 2, Intent(this, javaClass)
+                .setAction("cancelRepeat").setIdentifier(sessionId), PendingIntent.FLAG_IMMUTABLE)
+            note.addAction(Notification.Action.Builder(null, getString(R.string.cancel_repeat), cancel).build())
+        }
         return note.addAction(Notification.Action.Builder(null, getString(R.string.stop_session), stop).build())
             .build()
     }
@@ -137,12 +163,16 @@ class SkydiveForeground : android.app.Service() {
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
-    internal fun submit(text: String): Boolean {
+    internal fun submit(text: String): Boolean = submit(text, false)
+
+    internal fun submit(text: String, repeat: Boolean): Boolean {
         val connection = peer ?: return false
         if (active !== this || !readyForInput || sending || text.isBlank() || text.length > 8192) return false
         sending = true
+        repeatId = if (repeat) ++requestNumber else 0L
         updateNotification(R.string.follow_sending)
-        connection.append(text)
+        connection.append(text, repeatId)
+        MainActivity.update()
         return true
     }
 
@@ -242,6 +272,7 @@ class SkydiveForeground : android.app.Service() {
 
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
         if (active !== this) return
+        repeatId = 0L
         current.value = null
         ax.clearBinding()
         generation = -1

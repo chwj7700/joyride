@@ -20,6 +20,38 @@ import java.util.concurrent.atomic.AtomicLong
 class LoopbackTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val received = Channel<String>(8)
+    @Test fun repeatTurnThroughEmbeddedEngine(): Unit = runBlocking {
+        val output = Channel<String>(8)
+        val activated = CompletableDeferred<Unit>()
+        val calls = SkydiveCalls(context, { output.trySend(it) }, { activated.complete(Unit) },
+            { output.close(IllegalStateException("Unexpected session end: $it")) },
+            repeatAllowed = { it == 7L }) { _, _, _ -> fail("Unexpected device action") }
+        suspend fun next() = JSONObject(withTimeout(12000) { output.receive() })
+        fun accept(event: JSONObject) {
+            calls.post("event", JSONObject().put("type", "input.accepted").put("delivery", "inference_transport")
+                .put("client_event_id", event.getString("event_id"))
+                .put("submission_id", event.opt("submission_id")).toString())
+        }
+        try {
+            calls.post("start", JSONObject().put("id", "demo").put("task", "일정 확인").put("repeatId", 7))
+            calls.post("event", """{"type":"session.created","session":{"id":"demo"}}""")
+            val first = next()
+            accept(first)
+            withTimeout(5000) { activated.await() }
+            calls.post("event", """{"type":"computer.commands","batch_seq":1,"updates":[{"op":"ready","command_id":"done","command":{"type":"computer.stop"}}]}""")
+            val result = next()
+            assertEquals("computer.command.results", result.getString("type"))
+            accept(result)
+            val repeated = next()
+            assertEquals("일정 확인", repeated.getString("text"))
+            assertNotEquals(first.getString("submission_id"), repeated.getString("submission_id"))
+            accept(repeated)
+            calls.post("event", """{"type":"computer.commands","batch_seq":2,"updates":[{"op":"ready","command_id":"again","command":{"type":"computer.stop"}}]}""")
+            accept(next())
+            calls.post("cancelRepeat")
+            assertNull(withTimeoutOrNull(6000) { output.receive() })
+        } finally { calls.close() }
+    }
     private fun DataChannel.listen(open: CompletableDeferred<Unit>, receive: (String) -> Unit) {
         registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previous: Long) {}

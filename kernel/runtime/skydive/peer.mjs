@@ -26,7 +26,34 @@ const timers = {setTimeout(ms, _, {signal}) {
 }};
 const Buffer = {byteLength: utf8Size};
 const console = {error() {}};
+// A stop ends one turn only in a live voice or explicitly repeating session.
+// A hangup, transport error or missing input receipt never retries a submission.
+let repeated, repeatTimer, automatic;
+function setRepeat(text, id) {
+  clearTimeout(repeatTimer);
+  repeatTimer = undefined;
+  repeated = id > 0 && text ? {text, id} : undefined;
+}
+const repeat = {
+  get enabled() { return Boolean(repeated); },
+  turnEnded() {
+    if (!repeated || repeatTimer) return;
+    const request = repeated;
+    function attempt() {
+      if (request !== repeated) return;
+      if (!session.canRepeat || !stream.idle || !repeatAllowed(request.id)) {
+        repeatTimer = setTimeout(attempt, 1000);
+        return;
+      }
+      repeatTimer = undefined;
+      automatic = session.append(request.text);
+      automatic.then(() => { automatic = undefined; }, finish);
+    }
+    repeatTimer = setTimeout(attempt, 5000);
+  }
+};
 function finish(error) {
+  setRepeat();
   endCall(Boolean(error), error?.code === 'SKYDIVE_ACCESS', error?.code === 'SKYDIVE_LIMIT');
 }
 function call(_, {method, params}) {
@@ -45,7 +72,8 @@ let voice, ink;
 async function start(config) {
   ink = config.ink === true;
   voice = config.task === '';
-  stream = await openSkydive('phone', call, undefined, {sessionId:randomUUID()}, finish);
+  setRepeat(config.task, config.repeatId);
+  stream = await openSkydive('phone', call, undefined, {sessionId:randomUUID()}, finish, false, undefined, repeat);
   session = typedSession({
     voice, instruction:voice ? undefined : config.task,
     send:event => sendMessage(JSON.stringify(event)), ready:activate, close:finish,
@@ -69,7 +97,12 @@ async function receiveNative({type, value, id}) {
     await stream.next({video:true});
   } else if (type === 'event') {
     await session.receive(value);
+  } else if (type === 'cancelRepeat') {
+    setRepeat();
   } else if (type === 'append') {
+    setRepeat();
+    if (automatic) await automatic;
+    setRepeat(value, id);
     await session.append(value);
     inputAccepted();
   } else if (type === 'interrupt') stream?.redirect({forgetPictures:true});

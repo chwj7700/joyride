@@ -37,6 +37,10 @@ Choose **••• → Session limit** before starting to set the limit to 10, 3
 
 Choose **••• → Mute microphone** in Joyride while connecting or during a call. Screen sharing and remote control continue. Choose **Unmute microphone** in the same menu to speak again.
 
+In the text dialog, select **Repeat until session ends** to repeat that request after each completed turn. Joyride waits at least five seconds after a turn stop and waits for outstanding receipts and safety checks. There is no timer-based retry if the server never signals a turn stop. Use this for repeatable work only. Payment, deletion and message sending could happen multiple times.
+
+Tap **Stop repeating** in the notification or tap the repeat status in Joyride to cancel future repeats. Sending a new text request replaces the previous one. Use **Stop** or turn off the screen to end sharing immediately. Session time limits, hangups and connection failures still end the session.
+
 ## Develop
 
 Use JDK 21, Android SDK 37, Build Tools 37.0.0 or 36.0.0, and Node 24+. Set `JAVA_HOME` and `ANDROID_HOME`.

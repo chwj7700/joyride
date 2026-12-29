@@ -20,6 +20,11 @@
     <string name="widget_description">Start a voice session or type a command with Joy.</string>
     <string name="type_command">Type a command</string>
     <string name="follow_up">Add a request</string>
+    <string name="repeat_request">Repeat until session ends</string>
+    <string name="repeat_warning">Repeats the same request 5 seconds after each turn. Avoid payments, sending messages or deleting items.</string>
+    <string name="repeat_active">Joyride · Repeat on</string>
+    <string name="cancel_repeat">Stop repeating</string>
+    <string name="repeat_status">Repeat on · Tap to stop repeating</string>
     <string name="next_response">Next (%1$d) ›</string>
     <string name="follow_hint">Use Add a request to type here without opening Joyride.</string>
     <string name="follow_sending">Sending your request…</string>

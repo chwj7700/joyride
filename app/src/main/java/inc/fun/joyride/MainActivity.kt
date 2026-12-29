@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
     private var offerWidget = false
     private var pendingStart = false
     private var pendingTask = ""
+    private var pendingRepeat = false
+    private var repeatChoice: CheckBox? = null
     private var editor: EditText? = null
     private var editingSession: String? = null
     private var followUpRequested: String? = null
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
         accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
         pendingTask = state?.getString("pendingTask").orEmpty()
+        pendingRepeat = state?.getBoolean("pendingRepeat") == true
         quickStart = state?.getBoolean("quickStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
@@ -112,7 +115,7 @@ class MainActivity : ComponentActivity() {
         if (state == null) followUpRequested = followUpId(intent)
         state?.getString("draft")?.let {
             if (state.getString("editingSession") == SkydiveForeground.active?.sessionId)
-                composeCommand(quickStart, it)
+                composeCommand(quickStart, it, state.getBoolean("draftRepeat"))
         }
     }
 
@@ -127,6 +130,8 @@ class MainActivity : ComponentActivity() {
         out.putString("editingSession", editingSession)
         out.putBoolean("pendingStart", pendingStart)
         if (pendingStart) out.putString("pendingTask", pendingTask)
+        out.putBoolean("pendingRepeat", pendingStart && pendingRepeat)
+        out.putBoolean("draftRepeat", repeatChoice?.isChecked == true)
         editor?.takeIf { it.length() <= MAX_COMMAND_LENGTH }?.let { out.putString("draft", it.text.toString()) }
         out.putBoolean("quickStart", quickStart)
         out.putLong("controlsDeadline", controlsWait.deadline)
@@ -256,7 +261,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
                 view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null,
-                    hasMicrophone = SkydiveForeground.active?.muted != null)
+                    hasMicrophone = SkydiveForeground.active?.muted != null,
+                    cancelRepeat = SkydiveForeground.active?.takeIf { it.repeating }?.let { it::cancelRepeat })
             }
         }
     }
@@ -389,7 +395,7 @@ class MainActivity : ComponentActivity() {
         val resumeStart = pendingStart
         pendingStart = false
         show(Page.HOME)
-        if (resumeStart) startSession(pendingTask, quickStart)
+        if (resumeStart) startSession(pendingTask, quickStart, pendingRepeat)
     }
 
     private fun addWidget() {
@@ -498,7 +504,7 @@ class MainActivity : ComponentActivity() {
         options.show()
     }
 
-    private fun composeCommand(quick: Boolean = false, draft: String = "") {
+    private fun composeCommand(quick: Boolean = false, draft: String = "", draftRepeat: Boolean = false) {
         if (page != Page.HOME || accessDenied || signing || pendingStart || editor != null) return
         val session = SkydiveForeground.active
         editingSession = session?.sessionId
@@ -514,9 +520,23 @@ class MainActivity : ComponentActivity() {
             setSelection(length())
         }
         editor = input
-        val panel = FrameLayout(this).apply {
+        val repeat = CheckBox(this).apply {
+            setText(R.string.repeat_request)
+            isChecked = draftRepeat
+            filterTouchesWhenObscured = true
+        }
+        repeatChoice = repeat
+        val warning = TextView(this).apply {
+            setText(R.string.repeat_warning)
+            visibility = if (draftRepeat) View.VISIBLE else View.GONE
+        }
+        repeat.setOnCheckedChangeListener { _, enabled -> warning.visibility = if (enabled) View.VISIBLE else View.GONE }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(input, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(repeat, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(warning, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val prompt = AlertDialog.Builder(this)
             .setTitle(if (session == null) R.string.type_command else R.string.follow_up)
@@ -525,6 +545,7 @@ class MainActivity : ComponentActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(if (session == null) R.string.send_command else R.string.send_follow, null)
             .setOnDismissListener {
+                if (repeatChoice === repeat) repeatChoice = null
                 if (editor === input) editor = null
                 if (dialog === it) dialog = null
             }
@@ -542,24 +563,25 @@ class MainActivity : ComponentActivity() {
                     task.isEmpty() -> input.error = getString(R.string.command_empty)
                     task.length > MAX_COMMAND_LENGTH -> input.error = getString(R.string.command_long)
                     session !== SkydiveForeground.active -> prompt.dismiss()
-                    session != null && !session.submit(task) -> input.error = getString(R.string.follow_wait)
+                    session != null && !session.submit(task, repeat.isChecked) -> input.error = getString(R.string.follow_wait)
                     else -> {
                         editor = null
                         prompt.dismiss()
-                        if (session == null) startSession(task, quick) else moveTaskToBack(true)
+                        if (session == null) startSession(task, quick, repeat.isChecked) else moveTaskToBack(true)
                     }
                 }
             }
         }
     }
 
-    private fun startSession(task: String = "", quick: Boolean = false) {
+    private fun startSession(task: String = "", quick: Boolean = false, repeat: Boolean = false) {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
         quickStart = quick
         offerWidget = false
         message = ""
         if (!login.signedIn) return show(Page.SIGN_IN)
         pendingTask = task
+        pendingRepeat = repeat
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
@@ -609,7 +631,8 @@ class MainActivity : ComponentActivity() {
             if (!connected) message = getString(R.string.controls_timeout)
             else {
                 startForegroundService(Intent(this, SkydiveForeground::class.java)
-                    .putExtra("projection", data).putExtra("task", pendingTask).putExtra("home", !quickStart))
+                    .putExtra("projection", data).putExtra("task", pendingTask).putExtra("repeat", pendingRepeat)
+                    .putExtra("home", !quickStart))
                 if (quickStart) moveTaskToBack(true)
             }
         }

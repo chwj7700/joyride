@@ -15,6 +15,7 @@ internal class SkydiveCalls(
     context: Context, private val send: (String) -> Unit,
     private val activate: () -> Unit, private val end: (Outcome) -> Unit,
     private val accepted: () -> Unit = {},
+    private val repeatAllowed: (Long) -> Boolean = { false },
     private val dispatch: (String, JSONObject, (Boolean) -> Unit) -> Unit,
 ) : AutoCloseable {
     enum class Outcome { FINISHED, FAILED, ACCESS_DENIED, LIMITED }
@@ -37,6 +38,7 @@ internal class SkydiveCalls(
                 engine.function("utf8Size") { (it[0] as String).toByteArray().size }
                 engine.function("activate") { if (!closed) main.post(activate); Unit }
                 engine.function("inputAccepted") { if (!closed) main.post(accepted); Unit }
+                engine.function("repeatAllowed") { args -> !closed && repeatAllowed((args[0] as Number).toLong()) }
                 engine.function("endCall") { args ->
                     val outcome = when {
                         args[1] == true -> Outcome.ACCESS_DENIED

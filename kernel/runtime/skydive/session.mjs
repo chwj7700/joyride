@@ -229,5 +229,6 @@ export function typedSession({instruction, voice = false, send, ready, close, co
       throw error;
     }
   }
-  return {answer, receive, stop, disconnect, append, connection};
+  return {answer, receive, stop, disconnect, append, connection,
+    get canRepeat() { return active && !ended && !disconnected && !receipt && !results.size; }};
 }

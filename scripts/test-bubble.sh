@@ -35,3 +35,5 @@ grep -q 'OK (1 test)' "$RUNNER_TEMP/bubble-test.log" || {
   adb logcat -d -s AndroidRuntime:E TestRunner:E | tail -60
   exit 1
 }
+adb shell am instrument -w -e class 'inc.fun.joyride.skydive.LoopbackTest#repeatTurnThroughEmbeddedEngine' inc.fun.joyride.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/repeat-test.log"
+grep -q 'OK (1 test)' "$RUNNER_TEMP/repeat-test.log"

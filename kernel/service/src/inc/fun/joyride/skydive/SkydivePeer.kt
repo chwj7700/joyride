@@ -70,7 +70,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             SkydiveCalls.Outcome.ACCESS_DENIED -> finish("Skydive access denied", denied = true)
             SkydiveCalls.Outcome.LIMITED -> finish(USAGE_LIMIT_MESSAGE)
         }
-    }, owner::inputAccepted, owner::dispatch)
+    }, owner::inputAccepted, owner::repeatAllowed, owner::dispatch)
     private fun finish(reason: String?, denied: Boolean = false) {
         main.post { if (!closed) owner.end(reason, accessDenied = denied) }
     }
@@ -83,7 +83,8 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     }
 
     fun interrupt() = calls.post("interrupt")
-    fun append(text: String) = calls.post("append", text)
+    fun append(text: String, repeatId: Long) = calls.post("append", text, repeatId)
+    fun cancelRepeat() = calls.post("cancelRepeat")
 
     fun setRecording(enabled: Boolean, applied: () -> Unit) {
         scope.launch {
@@ -188,7 +189,8 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 }
                 if (closed) return@launch
                 stage = "Answer"
-                calls.post("start", JSONObject().put("id", answer.id()).put("task", task).put("ink", ink))
+                calls.post("start", JSONObject().put("id", answer.id()).put("task", task).put("ink", ink)
+                    .put("repeatId", owner.repeatId))
                 Description().also { peer.setRemoteDescription(it,
                     SessionDescription(SessionDescription.Type.ANSWER, answer.sdp())) }.await()
             } catch (e: SkydiveSignaling.Status) {
