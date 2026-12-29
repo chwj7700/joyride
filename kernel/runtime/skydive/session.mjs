@@ -52,7 +52,8 @@ function serviceError(event, beforeCreation) {
   return error;
 }
 
-export function typedSession({instruction, voice = false, send, ready, close, commands, redirect, linkChanged, onStage, onLabel}) {
+export function typedSession({instruction, voice = false, send, ready, close, commands, redirect, linkChanged, onStage, onLabel,
+    prepareText, rememberText, recordResult}) {
   if (!voice) validate(instruction);
   else if (instruction !== undefined) throw Error('Voice requires an empty initial instruction');
   let id, receipt, active = false, ended = false, disconnected = false;
@@ -89,7 +90,8 @@ export function typedSession({instruction, voice = false, send, ready, close, co
     } else if (state === 'disconnected' && active && !receipt) {
       if (disconnected) return;
       disconnected = true;
-      reconnect = Promise.withResolvers();
+      reconnect = {};
+      reconnect.promise = new Promise(resolve => { reconnect.resolve = resolve; });
       timeout = deadline('Skydive peer disconnected');
       linkChanged(false);
     } else if (['failed','disconnected','closed'].includes(state)) {
@@ -98,9 +100,11 @@ export function typedSession({instruction, voice = false, send, ready, close, co
     }
   }
 
-  function submit(text, completion) {
+  function submit(original, completion) {
+    const text = prepareText?.(original) ?? original;
+    validate(text);
     const event_id = randomUUID(), submission_id = randomUUID();
-    receipt = {event_id, submission_id, completion};
+    receipt = {event_id, submission_id, completion, original};
     send({type:'input.text.append', source:'typed', text, event_id, submission_id});
   }
   // One outstanding submission. Never replay text after a missing receipt.
@@ -189,6 +193,7 @@ export function typedSession({instruction, voice = false, send, ready, close, co
             : receipt ? 'mismatchedReceipt' : 'unmatchedReceipt');
           throw Error('Invalid Skydive input receipt');
         }
+        rememberText?.(receipt.original);
         receipt.completion?.resolve();
         receipt = undefined;
         clearTimeout(timeout);
@@ -218,6 +223,7 @@ export function typedSession({instruction, voice = false, send, ready, close, co
       await commands(event, (result, terminal) => {
         if (ended) return;
         if (result.status === 'skipped') onStage?.('skipped');
+        recordResult?.(result.status);
         sendResult({type:'computer.command.results', results:[result], held_modifiers:[]});
         if (terminal) {
           disconnect();

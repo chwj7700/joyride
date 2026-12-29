@@ -36,6 +36,7 @@ class SkydiveForeground : android.app.Service() {
     private var gesture: SkydiveGesture? = null
     private var peer: SkydivePeer? = null
     internal val sessionId = java.util.UUID.randomUUID().toString()
+    internal val memory = SessionMemory()
     private var readyForInput = false
     private var sending = false
     private var requestNumber = 0L
@@ -92,6 +93,7 @@ class SkydiveForeground : android.app.Service() {
         val manager = getSystemService(NotificationManager::class.java)!!
         manager.createNotificationChannel(NotificationChannel("session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
         if (task.isNotBlank() && intent.getBooleanExtra("repeat", false)) repeatId = ++requestNumber
+        memory.configure(intent.getBooleanExtra("remember", false))
         val note = sessionNotification(R.string.connecting)
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
@@ -274,6 +276,7 @@ class SkydiveForeground : android.app.Service() {
         if (active !== this) return
         repeatId = 0L
         current.value = null
+        memory.close()
         ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)

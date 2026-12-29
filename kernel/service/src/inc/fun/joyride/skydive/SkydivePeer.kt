@@ -70,7 +70,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             SkydiveCalls.Outcome.ACCESS_DENIED -> finish("Skydive access denied", denied = true)
             SkydiveCalls.Outcome.LIMITED -> finish(USAGE_LIMIT_MESSAGE)
         }
-    }, owner::inputAccepted, owner::repeatAllowed, owner::dispatch)
+    }, owner::inputAccepted, owner::repeatAllowed, owner.memory, owner::dispatch)
     private fun finish(reason: String?, denied: Boolean = false) {
         main.post { if (!closed) owner.end(reason, accessDenied = denied) }
     }

@@ -65,6 +65,7 @@ function chord(raw, held) {
   const shift = mods.delete('shift') ? 'shift+' : '';
   if (mods.size > 1) return;
   const [mod] = mods;
+  if (!mod && shift && key === 'tab') return 'shift+Tab';
   if (mod === 'ctrl' || mod === 'cmd') {
     if (key === 'z') return 'ctrl+' + shift + 'z';
     if (!shift && /^[acxv]$/.test(key)) return 'ctrl+' + key;
@@ -87,7 +88,7 @@ function chord(raw, held) {
   return (mod ? 'ctrl+' : '') + shift + motion[0].toUpperCase() + motion.slice(1);
 }
 
-export function editorKey({type, name, key, character, button}, held) {
+export function editorKey({type, name, key, character, button}, held, foreground = false) {
   if ((type === 'computer.press' || type === 'computer.hotkey') &&
       (button != null || (type === 'computer.hotkey' ? key != null || character != null : name != null)))
     throw new InvalidCommand('Ambiguous key command');
@@ -105,9 +106,20 @@ export function editorKey({type, name, key, character, button}, held) {
     const value = key ?? character;
     if (typeof value === 'string' && (key != null || /^[a-z]$/i.test(value))) {
       const mapped = chord(value, held);
-      if (mapped) return {key:mapped};
+      if (mapped && (foreground || mapped !== 'shift+Tab')) return {key:mapped};
     }
     if (typeof key === 'string' && key.includes('+')) throw new InvalidCommand('Unsupported keyboard chord');
+    if (foreground && !held.length) {
+      // Literal characters are IME text, never shortcut names or viewer commands.
+      // Keep tabs, newlines and unpaired surrogates out of the key-press path.
+      if (typeof character === 'string' && /^[ \p{L}\p{N}\p{P}\p{S}]$/u.test(character))
+        return {text:character};
+      if (typeof key === 'string') {
+        if (/^space(bar)?$/i.test(key)) return {text:' '};
+        if (/^page_?up$/i.test(key)) return {key:'PageUp'};
+        if (/^page_?down$/i.test(key)) return {key:'PageDown'};
+      }
+    }
   }
   if (held.length) throw new InvalidCommand('Unsupported input while holding a modifier');
   if (type === 'computer.hotkey' && shortcuts.has(name)) return {key:shortcuts.get(name)};
@@ -295,7 +307,9 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding,
     if (waiting + ready.length > 128) throw Error('Too many pending command updates');
     waiting += ready.length;
     const prior = tail;
-    const current = {kind, ...Promise.withResolvers()};
+    // The Android host can run QuickJS builds without Promise.withResolvers.
+    const current = {kind};
+    current.promise = new Promise(resolve => { current.resolve = resolve; });
     tail = current;
     try {
       if (prior) await prior.promise;

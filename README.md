@@ -41,6 +41,14 @@ In the text dialog, select **Repeat until session ends** to repeat that request 
 
 Tap **Stop repeating** in the notification or tap the repeat status in Joyride to cancel future repeats. Sending a new text request replaces the previous one. Use **Stop** or turn off the screen to end sharing immediately. Session time limits, hangups and connection failures still end the session.
 
+## Session context
+
+Select **Include excerpts of earlier requests in follow-ups** to keep the first and three recent distinct accepted text requests in memory. Joyride extracts up to 320 UTF-16 units per request, removes duplicates and drops older entries. It never adds screenshots, replies, clipboard contents, microphone transcripts or text from controlled apps to this summary.
+
+During a session open **••• → Session context** to review excerpts and command counts, set a pinned note (up to 512 units), change the option, or clear the local context. The note and excerpts share a 1,536-unit budget within the 8,192-unit message limit. New input wins if there is no room. Clearing memory affects future messages only. A receipt confirms delivery, not task completion. Local memory ends with the session. This feature does not change the server model or its context window.
+
+In the text dialog, **Shorten** prepares a draft from 128–65,536 UTF-16 units without sending it. It keeps the beginning, end and selected constraint lines. Review omissions before sending or tap **Restore** to recover the draft. Notification and bubble replies are never shortened automatically.
+
 ## Develop
 
 Use JDK 21, Android SDK 37, Build Tools 37.0.0 or 36.0.0, and Node 24+. Set `JAVA_HOME` and `ANDROID_HOME`.

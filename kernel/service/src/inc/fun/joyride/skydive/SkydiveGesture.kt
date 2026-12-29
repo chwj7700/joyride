@@ -10,6 +10,14 @@ import android.os.Looper
 import android.util.Log
 import org.json.JSONObject
 
+// Reject an out-of-frame coordinate before scaling. Converting a small
+// negative Float to Int otherwise turns an invalid point into a tap at zero.
+internal fun screenCoordinate(pixel: Int, imageSpan: Int, origin: Int, displaySpan: Int): Float? {
+    if (imageSpan <= 0 || displaySpan <= 0 || pixel !in 0 until imageSpan) return null
+    val center = (pixel + 0.5) * displaySpan / imageSpan - 0.5
+    return origin + center.coerceIn(0.0, (displaySpan - 1).toDouble()).toFloat()
+}
+
 /** A continued stroke keeps one Android pointer down across separate commands. Main thread only. */
 internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen: Rect,
     private val overlay: SkydiveOverlays, private val holdLimitMs: Long) {
@@ -61,11 +69,10 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
     private fun at(x: Float, y: Float) = Path().apply { moveTo(x, y) }
 
     fun apply(method: String, p: JSONObject, width: Int, height: Int, done: (Boolean) -> Unit) {
-        val sx = screen.width().toFloat() / width
-        val sy = screen.height().toFloat() / height
-        val x = p.optInt("x", p.optInt("from_x", -1)) * sx
-        val y = p.optInt("y", p.optInt("from_y", -1)) * sy
-        if (!screen.contains(x.toInt(), y.toInt())) return done(false)
+        val x = screenCoordinate(p.optInt("x", p.optInt("from_x", -1)), width, screen.left, screen.width())
+            ?: return done(false)
+        val y = screenCoordinate(p.optInt("y", p.optInt("from_y", -1)), height, screen.top, screen.height())
+            ?: return done(false)
         val phase = p.optString("phase")
         val id = p.optLong("gesture_id", -1)
         val touch = held
@@ -97,8 +104,12 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
                 }
                 "up" -> if (touch != null && touch.x == x && touch.y == y) touch.release(done) else done(false)
                 "" -> {
-                    val endX = p.getInt("to_x") * sx
-                    val endY = p.getInt("to_y") * sy
+                    val endX = screenCoordinate(p.optInt("to_x", -1), width, screen.left, screen.width())
+                        ?: return done(false)
+                    val endY = screenCoordinate(p.optInt("to_y", -1), height, screen.top, screen.height())
+                        ?: return done(false)
+                    // A zero-length stroke is a tap, not a drag.
+                    if (endX == x && endY == y) return done(false)
                     val path = at(x, y).apply { lineTo(endX, endY) }
                     overlay.point(endX, endY, false, 200)
                     dispatch(StrokeDescription(path, 0, 200), done)

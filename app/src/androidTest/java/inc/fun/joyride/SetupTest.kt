@@ -264,6 +264,26 @@ class SetupTest {
     private fun commandInput() = WindowInspector.getGlobalWindowViews().asSequence()
         .flatMap { it.descendants() }.filterIsInstance<EditText>().single { it.isShown }
 
+    @Test fun compactDraftAllowsReviewAndRestore() = withSetup(true, true, true) {
+        val draft = "시작\n" + "하나".repeat(5000) + "\n결제 금지\n" + "둘".repeat(5000) + "\n끝"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.button(context.getString(R.string.type_command)).performClick() }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val input = commandInput()
+                val compact = input.rootView.findViewById<Button>(android.R.id.button3)
+                input.setText(draft)
+                compact.performClick()
+                assertTrue(input.text.length in 1..6144)
+                assertTrue(input.text.contains("결제 금지"))
+                assertEquals(context.getString(R.string.restore_draft), compact.text.toString())
+                compact.performClick()
+                assertEquals(draft, input.text.toString())
+                input.rootView.findViewById<Button>(android.R.id.button2).performClick()
+            }
+        }
+    }
+
     @Test fun textCommandValidatesAndSurvivesRecreation() = withSetup(true, true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

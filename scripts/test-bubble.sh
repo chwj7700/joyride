@@ -37,3 +37,5 @@ grep -q 'OK (1 test)' "$RUNNER_TEMP/bubble-test.log" || {
 }
 adb shell am instrument -w -e class 'inc.fun.joyride.skydive.LoopbackTest#repeatTurnThroughEmbeddedEngine' inc.fun.joyride.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/repeat-test.log"
 grep -q 'OK (1 test)' "$RUNNER_TEMP/repeat-test.log"
+adb shell am instrument -w -e class 'inc.fun.joyride.skydive.LoopbackTest#memoryUsesOnlyReceiptedOriginalText,inc.fun.joyride.skydive.NativeControlTest,inc.fun.joyride.SetupTest#compactDraftAllowsReviewAndRestore' inc.fun.joyride.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/context-test.log"
+grep -q 'OK (3 tests)' "$RUNNER_TEMP/context-test.log"

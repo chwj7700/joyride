@@ -16,6 +16,7 @@ internal class SkydiveCalls(
     private val activate: () -> Unit, private val end: (Outcome) -> Unit,
     private val accepted: () -> Unit = {},
     private val repeatAllowed: (Long) -> Boolean = { false },
+    private val memory: SessionMemory = SessionMemory(),
     private val dispatch: (String, JSONObject, (Boolean) -> Unit) -> Unit,
 ) : AutoCloseable {
     enum class Outcome { FINISHED, FAILED, ACCESS_DENIED, LIMITED }
@@ -38,6 +39,9 @@ internal class SkydiveCalls(
                 engine.function("utf8Size") { (it[0] as String).toByteArray().size }
                 engine.function("activate") { if (!closed) main.post(activate); Unit }
                 engine.function("inputAccepted") { if (!closed) main.post(accepted); Unit }
+                engine.function("prepareInputText") { memory.prepare(it[0] as String) }
+                engine.function("rememberInputText") { memory.recordInput(it[0] as String) }
+                engine.function("recordActionResult") { memory.recordResult(it[0] as String) }
                 engine.function("repeatAllowed") { args -> !closed && repeatAllowed((args[0] as Number).toLong()) }
                 engine.function("endCall") { args ->
                     val outcome = when {
@@ -97,6 +101,7 @@ internal class SkydiveCalls(
 
     override fun close() {
         closed = true
+        memory.close()
         scope.launch {
             alarms.values.forEach { main.removeCallbacks(it) }
             js?.close()

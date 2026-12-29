@@ -276,8 +276,12 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
     }
     // Dependent editing steps may share one observation, even across
     // batches. Never reuse it for a different gesture or a second insertion.
-    const keyboard = drag ? undefined : editorKey(body, modifiers);
+    const keyboard = drag ? undefined : editorKey(body, modifiers, foreground);
     const key = keyboard?.key;
+    const navigation = key === 'shift+Tab' || key === 'PageUp' || key === 'PageDown';
+    // Navigation may switch fields or scroll to a different part of the document.
+    // Never authorize it from an earlier edit's spent observation.
+    if (navigation) edit = undefined;
     if (!keyboard && body.type !== 'computer.text') edit = undefined;
     if (edit?.finished && body.type !== 'computer.release') edit = undefined;
     if (!pictures.has(input_video_capture_ntp_ms) && edit?.stamp !== input_video_capture_ntp_ms) {
@@ -308,7 +312,7 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
           : deleting && edit?.replacement ? 'deleted' : undefined;
         // Clipboard and history actions can replace the whole editor.
         // Keep only the release of an outstanding modifier on that frame.
-        const finished = ['ctrl+c','ctrl+x','ctrl+v','ctrl+z','ctrl+shift+z'].includes(key);
+        const finished = navigation || ['ctrl+c','ctrl+x','ctrl+v','ctrl+z','ctrl+shift+z'].includes(key);
         edit = {stamp:input_video_capture_ntp_ms, picture, replacement, finished};
       }
       return result;
@@ -337,8 +341,10 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
       return result;
     }
     if (drag && body.type !== 'computer.move') throw new InvalidCommand('Expected drag motion or release');
-    if (foreground && body.type === 'computer.hotkey' && body.name === 'spotlight')
-      return execute({...source, command:'key spotlight'});
+    if (foreground && body.type === 'computer.hotkey') {
+      if (body.name === 'spotlight') return execute({...source, command:'key spotlight'});
+      if (body.name === 'back') return execute({...source, command:'key Back'});
+    }
     if (body.type === 'computer.ink' || body.type === 'computer.annotations.clear') {
       if (!ink) throw new InvalidCommand('No ink surface');
       const picture = pictures.get(input_video_capture_ntp_ms);
@@ -359,10 +365,11 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
       onLabel(body.text);
       return {yielded:true};
     }
-    if (body.type === 'computer.text') {
-      if (typeof body.text !== 'string' || !body.text.length || body.text.length > 8192)
+    if (body.type === 'computer.text' || keyboard?.text !== undefined) {
+      const text = keyboard?.text ?? body.text;
+      if (typeof text !== 'string' || !text.length || text.length > 8192)
         throw new InvalidCommand('Invalid text');
-      try { return await execute(source, body.text); }
+      try { return await execute(source, text); }
       finally { edit = undefined; }
     }
     const decoded = desktopCommand(body, cursor, frame);

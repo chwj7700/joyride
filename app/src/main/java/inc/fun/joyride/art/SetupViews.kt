@@ -552,7 +552,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
     }
 
     fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null,
-             hasMicrophone: Boolean = true, cancelRepeat: (() -> Unit)? = null) {
+             cancelRepeat: (() -> Unit)? = null) {
         access?.let {
             removeView(it)
             access = null
@@ -565,7 +565,7 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending
-        menu.visibility = if (pending || (live && !hasMicrophone)) INVISIBLE else VISIBLE
+        menu.visibility = if (pending) INVISIBLE else VISIBLE
         if (cancelRepeat != null || (addWidget != null && !live && !pending && message.isEmpty())) {
             status.setText(if (cancelRepeat != null) R.string.repeat_status else R.string.add_widget)
             status.setTextColor(0xff67b3ff.toInt())

@@ -20,6 +20,38 @@ import java.util.concurrent.atomic.AtomicLong
 class LoopbackTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val received = Channel<String>(8)
+    @Test fun memoryUsesOnlyReceiptedOriginalText(): Unit = runBlocking {
+        val output = Channel<String>(8)
+        val memory = SessionMemory().apply { configure(true) }
+        val activated = CompletableDeferred<Unit>()
+        val accepted = CompletableDeferred<Unit>()
+        val calls = SkydiveCalls(context, { output.trySend(it) }, { activated.complete(Unit) },
+            { output.close(IllegalStateException("Session ended: $it")) }, accepted = { accepted.complete(Unit) },
+            memory = memory) { _, _, _ -> fail("Unexpected device action") }
+        suspend fun next() = JSONObject(withTimeout(8000) { output.receive() })
+        fun accept(event: JSONObject) = calls.post("event", JSONObject()
+            .put("type", "input.accepted").put("delivery", "inference_transport")
+            .put("client_event_id", event.getString("event_id"))
+            .put("submission_id", event.getString("submission_id")).toString())
+        try {
+            calls.post("start", JSONObject().put("id", "one").put("task", "서울 일정 확인"))
+            calls.post("event", """{"type":"session.created","session":{"id":"one"}}""")
+            val initial = next()
+            assertTrue(memory.snapshot().excerpts.isEmpty())
+            accept(initial)
+            withTimeout(5000) { activated.await() }
+            memory.configure(true, "조회만")
+            calls.post("append", "내일도")
+            val follow = next()
+            val wire = follow.getString("text")
+            assertTrue(wire.contains("조회만") && wire.contains("서울 일정 확인") && wire.endsWith("내일도"))
+            assertEquals(listOf("서울 일정 확인"), memory.snapshot().excerpts)
+            accept(follow)
+            withTimeout(5000) { accepted.await() }
+            assertEquals(listOf("서울 일정 확인", "내일도"), memory.snapshot().excerpts)
+        } finally { calls.close() }
+        assertTrue(memory.snapshot().excerpts.isEmpty())
+    }
     @Test fun repeatTurnThroughEmbeddedEngine(): Unit = runBlocking {
         val output = Channel<String>(8)
         val activated = CompletableDeferred<Unit>()

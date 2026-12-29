@@ -79,6 +79,8 @@ async function start(config) {
     send:event => sendMessage(JSON.stringify(event)), ready:activate, close:finish,
     redirect:stream.redirect, linkChanged:() => stream.redirect({forgetPictures:true}),
     commands:stream.receive, onLabel:stream.announce,
+    prepareText:globalThis.prepareInputText, rememberText:globalThis.rememberInputText,
+    recordResult:globalThis.recordActionResult,
   });
   session.answer({session:{id:config.id},transport:{type:'webrtc',sdp:'native'}});
 }
