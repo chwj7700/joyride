@@ -70,7 +70,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             SkydiveCalls.Outcome.ACCESS_DENIED -> finish("Skydive access denied", denied = true)
             SkydiveCalls.Outcome.LIMITED -> finish(USAGE_LIMIT_MESSAGE)
         }
-    }, owner::dispatch)
+    }, owner::inputAccepted, owner::dispatch)
     private fun finish(reason: String?, denied: Boolean = false) {
         main.post { if (!closed) owner.end(reason, accessDenied = denied) }
     }
@@ -83,6 +83,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     }
 
     fun interrupt() = calls.post("interrupt")
+    fun append(text: String) = calls.post("append", text)
 
     fun setRecording(enabled: Boolean, applied: () -> Unit) {
         scope.launch {

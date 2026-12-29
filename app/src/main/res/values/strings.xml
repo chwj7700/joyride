@@ -19,6 +19,12 @@
     <string name="widget_name">Start Joyride</string>
     <string name="widget_description">Start a voice session or type a command with Joy.</string>
     <string name="type_command">Type a command</string>
+    <string name="follow_up">Add a request</string>
+    <string name="follow_hint">Tap to send another request to Joy</string>
+    <string name="follow_notice">Send another instruction in the current session. Screen sharing continues.</string>
+    <string name="send_follow">Send</string>
+    <string name="follow_wait">Waiting for the connection or last request. Try again shortly.</string>
+    <string name="follow_accepted">Request received</string>
     <string name="command_hint">What should Joy do?</string>
     <string name="command_notice">Joy will see and control your screen after you approve sharing. Your microphone stays off.</string>
     <string name="send_command">Continue</string>

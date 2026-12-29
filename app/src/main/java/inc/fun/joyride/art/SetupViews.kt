@@ -560,7 +560,8 @@ internal class HomeView(context: Context, start: () -> Unit, compose: () -> Unit
         }
         (art.getChildAt(0) as? SkyView)?.setLive(live)
         button.text = if (live) "Stop" else "Start"
-        command.visibility = if (live || pending) GONE else VISIBLE
+        command.setText(if (live) R.string.follow_up else R.string.type_command)
+        command.visibility = if (pending) GONE else VISIBLE
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending

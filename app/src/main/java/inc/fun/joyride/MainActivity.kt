@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private var pendingStart = false
     private var pendingTask = ""
     private var editor: EditText? = null
+    private var editingSession: String? = null
+    private var followUpRequested: String? = null
     // A tile or widget start returns to the app underneath instead of the home screen.
     private var quickStart = false
     private var popup: PopupMenu? = null
@@ -107,7 +109,11 @@ class MainActivity : ComponentActivity() {
             !setup.getBoolean("finished", false) -> Page.ACCESS
             else -> Page.HOME
         })
-        state?.getString("draft")?.let { composeCommand(quickStart, it) }
+        if (state == null) followUpRequested = followUpId(intent)
+        state?.getString("draft")?.let {
+            if (state.getString("editingSession") == SkydiveForeground.active?.sessionId)
+                composeCommand(quickStart, it)
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -118,6 +124,7 @@ class MainActivity : ComponentActivity() {
         out.putString("accessStep", accessStep.name)
         out.putBoolean("accessDenied", accessDenied)
         out.putBoolean("widgetStart", widgetStart)
+        out.putString("editingSession", editingSession)
         out.putBoolean("pendingStart", pendingStart)
         if (pendingStart) out.putString("pendingTask", pendingTask)
         editor?.takeIf { it.length() <= MAX_COMMAND_LENGTH }?.let { out.putString("draft", it.text.toString()) }
@@ -180,6 +187,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
+        if (editor != null && editingSession != SkydiveForeground.active?.sessionId) dialog?.dismiss()
         if (page == Page.HOME && denialPending && !live) {
             denialPending = false
             accessDenied = true
@@ -234,7 +242,7 @@ class MainActivity : ComponentActivity() {
                     when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
                         ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
                         ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout, controlsWait.deadline)
-                        ControlsWait.Result.READY -> if (pendingTask.isEmpty()) requestVoicePermissions() else share()
+                        ControlsWait.Result.READY -> requestSessionPermissions()
                         ControlsWait.Result.TIMEOUT -> {
                             pendingStart = false
                             pendingTask = ""
@@ -491,7 +499,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun composeCommand(quick: Boolean = false, draft: String = "") {
-        if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
+        if (page != Page.HOME || accessDenied || signing || pendingStart || editor != null) return
+        val session = SkydiveForeground.active
+        editingSession = session?.sessionId
         quickStart = quick
         val input = EditText(this).apply {
             hint = getString(R.string.command_hint)
@@ -509,17 +519,18 @@ class MainActivity : ComponentActivity() {
             addView(input, MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val prompt = AlertDialog.Builder(this)
-            .setTitle(R.string.type_command)
-            .setMessage(R.string.command_notice)
+            .setTitle(if (session == null) R.string.type_command else R.string.follow_up)
+            .setMessage(if (session == null) R.string.command_notice else R.string.follow_notice)
             .setView(panel)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.send_command, null)
+            .setPositiveButton(if (session == null) R.string.send_command else R.string.send_follow, null)
             .setOnDismissListener {
                 if (editor === input) editor = null
                 if (dialog === it) dialog = null
             }
             .create()
         dialog = prompt
+        if (session != null) prompt.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         input.requestFocus()
         prompt.show()
@@ -530,10 +541,12 @@ class MainActivity : ComponentActivity() {
                 when {
                     task.isEmpty() -> input.error = getString(R.string.command_empty)
                     task.length > MAX_COMMAND_LENGTH -> input.error = getString(R.string.command_long)
+                    session !== SkydiveForeground.active -> prompt.dismiss()
+                    session != null && !session.submit(task) -> input.error = getString(R.string.follow_wait)
                     else -> {
                         editor = null
                         prompt.dismiss()
-                        startSession(task, quick)
+                        if (session == null) startSession(task, quick) else moveTaskToBack(true)
                     }
                 }
             }
@@ -550,6 +563,14 @@ class MainActivity : ComponentActivity() {
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
+    }
+
+    private fun requestSessionPermissions() {
+        if (!setup.getBoolean("notification_asked", false) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            setup.edit().putBoolean("notification_asked", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS)
+        } else if (pendingTask.isEmpty()) requestVoicePermissions() else share()
     }
 
     private fun requestVoicePermissions() {
@@ -570,6 +591,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
+        if (code == NOTIFICATIONS && pendingStart) return requestSessionPermissions()
         if (code != MICROPHONE || !pendingStart) return
         if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
         else {
@@ -600,7 +622,13 @@ class MainActivity : ComponentActivity() {
     private fun isWidgetStart(source: Intent) = source.component?.className == "$packageName.WidgetStart" &&
         source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
+    private fun followUpId(source: Intent) = source.identifier?.takeIf {
+        source.component?.className == "$packageName.FollowUp" &&
+            source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+    }
+
     override fun onNewIntent(intent: Intent) {
+        followUpRequested = followUpId(intent)
         super.onNewIntent(intent)
         widgetStart = isWidgetStart(intent)
     }
@@ -609,6 +637,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         visible.value = this
         refresh()
+        followUpRequested?.let { id ->
+            followUpRequested = null
+            if (id == SkydiveForeground.active?.sessionId && editor == null) {
+                dialog?.dismiss()
+                composeCommand(quick = true)
+            }
+        }
         if (widgetStart) {
             widgetStart = false
             if (page == Page.HOME && !live && !pendingStart) {
@@ -642,6 +677,7 @@ class MainActivity : ComponentActivity() {
 
         private const val MICROPHONE = 1
         private const val SCREEN = 2
+        private const val NOTIFICATIONS = 3
         private val visible = MutableStateFlow<MainActivity?>(null)
         private val loginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("ChatGPT sign-in"))
         private const val RETURN_TIMEOUT_MS = 180_000L

@@ -35,6 +35,14 @@ class SkydiveForeground : android.app.Service() {
     private var controls: SkydiveOverlays? = null
     private var gesture: SkydiveGesture? = null
     private var peer: SkydivePeer? = null
+    internal val sessionId = java.util.UUID.randomUUID().toString()
+    private var readyForInput = false
+    private var sending = false
+    internal val followUpAction by lazy {
+        val intent = Intent().setClassName(this, "$packageName.FollowUp")
+            .setIdentifier(sessionId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+    }
     private var microphone: SessionMicrophone? = null
     internal val muted get() = microphone?.muted
     private var target: SkydiveWindows.Target? = null
@@ -65,8 +73,11 @@ class SkydiveForeground : android.app.Service() {
         manager.createNotificationChannel(NotificationChannel("session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle(getString(R.string.session_active)).setContentText("Tap to stop sharing and control")
-            .setContentIntent(stop).setOngoing(true).build()
+            .setContentTitle(getString(R.string.session_active)).setContentText(getString(R.string.follow_hint))
+            .setContentIntent(followUpAction)
+            .addAction(Notification.Action.Builder(null, getString(R.string.follow_up), followUpAction).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.stop_session), stop).build())
+            .setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
         microphone = if (task.isEmpty()) SessionMicrophone(
@@ -93,10 +104,25 @@ class SkydiveForeground : android.app.Service() {
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
+        readyForInput = true
         controls?.connected(voice)
         if (voice) microphone?.connect() else MainActivity.update(getString(R.string.working))
         observe()
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
+    }
+
+    internal fun submit(text: String): Boolean {
+        val connection = peer ?: return false
+        if (active !== this || !readyForInput || sending || text.isBlank() || text.length > 8192) return false
+        sending = true
+        connection.append(text)
+        return true
+    }
+
+    internal fun inputAccepted() {
+        if (active !== this || !sending) return
+        sending = false
+        Toast.makeText(this, R.string.follow_accepted, Toast.LENGTH_SHORT).show()
     }
 
     internal fun setMicrophoneMuted(value: Boolean) {

@@ -114,13 +114,15 @@ export function typedSession({instruction, voice = false, send, ready, close, co
     validate(text);
     redirect();
     timeout = deadline();
-    const completion = Promise.withResolvers();
+    // Embedded QuickJS may predate Promise.withResolvers.
+    const completion = {};
+    const accepted = new Promise((resolve, reject) => Object.assign(completion, {resolve, reject}));
     try { submit(text, completion); }
     catch {
       stop();
       close(Error('Could not send Skydive instruction'));
     }
-    return completion.promise;
+    return accepted;
   }
   function answer(body) {
     const {session, transport} = body ?? {};

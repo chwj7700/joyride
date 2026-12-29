@@ -1,6 +1,13 @@
 <resources>
     <string name="widget_description">음성이나 텍스트로 Joy에게 작업을 요청합니다.</string>
     <string name="type_command">텍스트로 명령하기</string>
+    <string name="follow_up">추가 요청</string>
+    <string name="follow_hint">눌러서 현재 세션에 추가 요청을 보내세요</string>
+    <string name="follow_notice">화면 공유를 유지하면서 현재 세션에 요청을 보냅니다.</string>
+    <string name="send_follow">보내기</string>
+    <string name="follow_wait">연결 또는 이전 요청의 수신 확인을 기다리고 있어요. 잠시 후 다시 보내세요.</string>
+    <string name="follow_accepted">추가 요청이 접수됐어요.</string>
+    <string name="stop_session">세션 종료</string>
     <string name="command_hint">예) 캘린더에서 내일 일정을 확인해 줘</string>
     <string name="command_notice">화면 공유를 허용하면 Joy가 화면을 보고 조작합니다. 마이크는 사용하지 않습니다.</string>
     <string name="send_command">계속</string>

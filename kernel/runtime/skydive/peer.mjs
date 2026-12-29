@@ -69,6 +69,9 @@ async function receiveNative({type, value, id}) {
     await stream.next({video:true});
   } else if (type === 'event') {
     await session.receive(value);
+  } else if (type === 'append') {
+    await session.append(value);
+    inputAccepted();
   } else if (type === 'interrupt') stream?.redirect({forgetPictures:true});
 }
 globalThis.pump = () => { receiveNative(JSON.parse(takeMessage())).catch(finish); };

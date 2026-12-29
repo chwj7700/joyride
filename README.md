@@ -19,13 +19,15 @@ https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 3. Tap **Enable app access**, then turn on [**Joyride Controls**](docs/controls.jpg) in Android’s Accessibility settings.
 4. Tap **Start** for voice, or **Type a command** for text. Enter a command, tap **Continue**, and approve screen sharing. A text session uses screen control without microphone access.
 
-To open the text prompt from both the widget and Quick Settings, turn on **••• → Use text for widget and tile**. Leave it off for one-tap voice sessions. The shortcuts return you to the previous app after you approve sharing. To send a new command, stop the current session first.
+To open the text prompt from both the widget and Quick Settings, turn on **••• → Use text for widget and tile**. Leave it off for one-tap voice sessions. The shortcuts return you to the previous app after you approve sharing.
+
+During a voice or text session, tap the Joyride notification, the home screen widget, or **Add a request** in Joyride. Type your follow-up and tap **Send** to return to the previous app without restarting sharing. Allow notifications to use the notification shortcut. The notification also has a separate stop action.
 
 On Samsung Galaxy, go to **Accessibility → Installed apps → Joyride Controls** and turn on the top switch.
 
 To launch from Quick Settings, open the **•••** menu, choose **Add to Quick Settings**, and confirm. Tap the Joyride tile to start a session. Joy starts on the app you were using instead of the home screen. When it shows **Active**, tap it again to stop sharing.
 
-To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png). Tap Joy in the widget to start a session. The widget stays empty until the session ends and Joy returns.
+To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png). Tap Joy to start a session or send a follow-up while sharing.
 
 During a session, Joyride keeps your screen awake and shares your screen with OpenAI along with your typed command or microphone audio. Tap **Stop** in Joyride to end sharing.
 
