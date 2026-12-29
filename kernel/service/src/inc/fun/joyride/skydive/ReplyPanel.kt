@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -89,9 +90,19 @@ internal class ReplyPanel(context: Context, message: String, private val submit:
         field.requestFocus()
     }
 
+    fun focusInput() {
+        field.requestFocus()
+        field.post {
+            if (field.isAttachedToWindow && field.hasWindowFocus()) {
+                field.windowInsetsController?.show(WindowInsets.Type.ime())
+                context.getSystemService(InputMethodManager::class.java)?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (hasWindowFocus && field.hasFocus()) field.windowInsetsController?.show(WindowInsets.Type.ime())
+        if (hasWindowFocus) focusInput()
     }
 
     override fun onDetachedFromWindow() {

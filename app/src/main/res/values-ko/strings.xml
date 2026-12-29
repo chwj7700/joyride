@@ -2,6 +2,7 @@
     <string name="widget_description">음성이나 텍스트로 Joy에게 작업을 요청합니다.</string>
     <string name="type_command">텍스트로 명령하기</string>
     <string name="follow_up">추가 요청</string>
+    <string name="next_response">다음 (%1$d) ›</string>
     <string name="follow_hint">‘추가 요청’을 눌러 알림에서 바로 입력하세요.</string>
     <string name="follow_sending">추가 요청을 보내고 있어요…</string>
     <string name="follow_notice">화면 공유를 유지하면서 현재 세션에 요청을 보냅니다.</string>

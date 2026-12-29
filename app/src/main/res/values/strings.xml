@@ -20,6 +20,7 @@
     <string name="widget_description">Start a voice session or type a command with Joy.</string>
     <string name="type_command">Type a command</string>
     <string name="follow_up">Add a request</string>
+    <string name="next_response">Next (%1$d) ›</string>
     <string name="follow_hint">Use Add a request to type here without opening Joyride.</string>
     <string name="follow_sending">Sending your request…</string>
     <string name="follow_notice">Send another instruction in the current session. Screen sharing continues.</string>
